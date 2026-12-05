@@ -1,19 +1,18 @@
 import asyncio
 import hashlib
-import hmac
 import json
 import logging
 import secrets
+import re
 import time
 import uuid
 from collections import OrderedDict, deque
 from contextlib import asynccontextmanager
 from logging.handlers import RotatingFileHandler
-from pathlib import Path
 
 import psutil
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -26,11 +25,7 @@ from .worker import Worker
 
 
 class Links(BaseModel):
-    urls: list[str] = Field(min_length=1, max_length=10)
-
-
-class Login(BaseModel):
-    token: str = Field(min_length=1, max_length=512)
+    urls: list[str] = Field(min_length=1, max_length=1)
 
 
 class Monitor(BaseModel):
@@ -109,12 +104,13 @@ def create_app(settings=None, start_worker=True):
         path = request.url.path
         if path.startswith('/api/'):
             peer = request.client.host if request.client else 'unknown'
-            key = (peer, 'login' if path == '/api/login' else 'api')
+            writing = request.method not in ('GET', 'HEAD')
+            key = (peer, 'write' if writing else 'read')
             now = time.monotonic()
             queue = limits.setdefault(key, deque())
             while queue and queue[0] < now - 60:
                 queue.popleft()
-            if len(queue) >= (10 if path == '/api/login' else 180):
+            if len(queue) >= (12 if writing else 180):
                 return JSONResponse({'detail': 'Слишком много запросов. Повторите через минуту.'}, 429, headers={'Retry-After': '60'})
             queue.append(now)
             limits.move_to_end(key)
@@ -123,7 +119,15 @@ def create_app(settings=None, start_worker=True):
             origin = request.headers.get('origin')
             if request.method not in ('GET', 'HEAD') and origin and origin.rstrip('/') != str(request.base_url).rstrip('/'):
                 return JSONResponse({'detail': 'Запрос с другого сайта запрещён.'}, 403)
+        visitor = request.cookies.get('ria_visitor', '')
+        fresh = not re.fullmatch(r'[A-Za-z0-9_-]{43}', visitor)
+        if fresh:
+            visitor = secrets.token_urlsafe(32)
+        request.state.owner_id = hashlib.sha256(visitor.encode()).hexdigest()
         response = await call_next(request)
+        if fresh:
+            response.set_cookie('ria_visitor', visitor, httponly=True, secure=settings.secure_cookie,
+                                samesite='strict', max_age=30 * 86400, path='/')
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'no-referrer'
         response.headers['X-Frame-Options'] = 'DENY'
@@ -132,68 +136,53 @@ def create_app(settings=None, start_worker=True):
             response.headers['Cache-Control'] = 'no-store'
         return response
 
-    def authenticated(request: Request):
-        if len(settings.token) < 24:
-            raise HTTPException(503, 'Администратор должен задать RIA_ADMIN_TOKEN длиной не менее 24 символов.')
+    def is_admin(request):
         header = request.headers.get('authorization', '')
-        if header.startswith('Bearer ') and secrets.compare_digest(header[7:].encode(), settings.token.encode()):
-            return
-        session = request.cookies.get('ria_session', '')
-        try:
-            expires, signature = session.split('.', 1)
-            expected = hmac.new(settings.token.encode(), expires.encode(), hashlib.sha256).hexdigest()
-            valid = secrets.compare_digest(signature, expected) and time.time() < int(expires)
-        except (ValueError, OverflowError, TypeError):
-            valid = False
-        if not valid:
-            raise HTTPException(401, 'Войдите с ключом администратора.')
+        return len(settings.token) >= 24 and secrets.compare_digest(
+            header.encode(), ('Bearer ' + settings.token).encode())
+
+    def authenticated(request: Request):
+        if not is_admin(request):
+            raise HTTPException(401, 'Административный доступ закрыт.')
 
     auth = [Depends(authenticated)]
 
-    def object_or_404(object_id):
+    def object_or_404(object_id, request):
         obj = db.one('SELECT * FROM objects WHERE id=?', (object_id,))
-        if not obj:
+        if not obj or (obj['owner_id'] != request.state.owner_id and not is_admin(request)):
             raise HTTPException(404, 'Объект не найден.')
+        obj.pop('owner_id')
         return obj
+
+    def check_capacity(c, request, new_object=True):
+        # Лимиты действуют внутри транзакции: параллельные запросы не обходят очередь.
+        owner = request.state.owner_id
+        if new_object and c.execute('SELECT count(*) FROM objects WHERE owner_id=?', (owner,)).fetchone()[0] >= 20:
+            raise HTTPException(429, 'Сохранено 20 ссылок. Удалите ненужные результаты.')
+        if c.execute("SELECT count(*) FROM jobs j JOIN objects o ON o.id=j.object_id WHERE o.owner_id=? AND j.status IN ('queued','running')", (owner,)).fetchone()[0] >= 2:
+            raise HTTPException(429, 'Дождитесь завершения текущих задач.')
+        if new_object and c.execute('SELECT count(*) FROM objects').fetchone()[0] >= 1000:
+            raise HTTPException(429, 'Хранилище заполнено. Обратитесь к владельцу сервера.')
 
     @app.get('/healthz')
     def health():
-        return {'status': 'ok'}
+        return {'status': 'ok', 'model_ready': bool(app.state.analyzer.models)}
 
-    @app.post('/api/login')
-    def login(body: Login):
-        if len(settings.token) < 24:
-            raise HTTPException(503, 'Задайте RIA_ADMIN_TOKEN на сервере (минимум 24 символа).')
-        if not secrets.compare_digest(body.token.encode(), settings.token.encode()):
-            raise HTTPException(401, 'Неверный ключ.')
-        expires = str(int(time.time() + 12 * 3600))
-        signature = hmac.new(settings.token.encode(), expires.encode(), hashlib.sha256).hexdigest()
-        response = JSONResponse({'ok': True})
-        response.set_cookie('ria_session', expires + '.' + signature, httponly=True, secure=settings.secure_cookie,
-                            samesite='strict', max_age=12 * 3600, path='/api')
-        return response
-
-    @app.post('/api/logout')
-    def logout():
-        response = JSONResponse({'ok': True})
-        response.delete_cookie('ria_session', path='/api')
-        return response
-
-    @app.get('/api/config', dependencies=auth)
+    @app.get('/api/config')
     def configuration():
         return {'sources': SOURCE_INFO, 'youtube_configured': bool(settings.youtube_key), 'max_texts': settings.max_texts,
                 'max_queue': settings.max_queue, 'monitor_intervals': [900, 1800, 3600, 21600, 43200, 86400],
                 'model_ready': bool(app.state.analyzer.models), 'model_error': app.state.analyzer.error}
 
-    @app.get('/api/detect', dependencies=auth)
+    @app.get('/api/detect')
     def detect(url: str):
         try:
             return identify(url)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
-    @app.post('/api/jobs', dependencies=auth, status_code=202)
-    def submit(body: Links):
+    @app.post('/api/jobs', status_code=202)
+    def submit(body: Links, request: Request):
         if not app.state.analyzer.models:
             raise HTTPException(503, app.state.analyzer.error)
         try:
@@ -202,23 +191,24 @@ def create_app(settings=None, start_worker=True):
                 if source['mode'] != 'api':
                     raise ValueError(source['reason'])
             if not settings.youtube_key:
-                raise ValueError(SOURCE_INFO['youtube']['reason'])
+                raise ValueError('Сбор YouTube пока не настроен владельцем сервера. Можно загрузить файл отзывов.')
             jobs, now = [], time.time()
             with db.connect() as c:
                 c.execute('BEGIN IMMEDIATE')
                 for source in detected:
-                    row = c.execute('SELECT id FROM objects WHERE url=?', (source['url'],)).fetchone()
+                    row = c.execute('SELECT id FROM objects WHERE url=? AND owner_id=?', (source['url'], request.state.owner_id)).fetchone()
+                    check_capacity(c, request, new_object=not row)
                     object_id = row[0] if row else uuid.uuid4().hex
                     if not row:
-                        c.execute('INSERT INTO objects(id,source,url,title,kind,created,updated) VALUES(?,?,?,?,?,?,?)',
-                                  (object_id, source['source'], source['url'], 'YouTube · ' + source['video_id'], 'comment', now, now))
+                        c.execute('INSERT INTO objects(id,source,url,title,kind,created,updated,owner_id) VALUES(?,?,?,?,?,?,?,?)',
+                                  (object_id, source['source'], source['url'], 'YouTube · ' + source['video_id'], 'comment', now, now, request.state.owner_id))
                     jobs.append({'id': db.enqueue(object_id, settings.max_queue, c), 'object_id': object_id})
             return {'jobs': jobs}
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
-    @app.post('/api/import', dependencies=auth, status_code=202)
-    async def import_reviews(title: str = Form('Импорт отзывов', max_length=200), kind: str = Form('review'),
+    @app.post('/api/import', status_code=202)
+    async def import_reviews(request: Request, title: str = Form('Импорт отзывов', max_length=200), kind: str = Form('review'),
                              text: str = Form(''), file: UploadFile | None = File(None)):
         if not app.state.analyzer.models:
             raise HTTPException(503, app.state.analyzer.error)
@@ -237,7 +227,8 @@ def create_app(settings=None, start_worker=True):
         try:
             with db.connect() as c:
                 c.execute('BEGIN IMMEDIATE')
-                c.execute('INSERT INTO objects(id,source,title,kind,created,updated) VALUES(?,?,?,?,?,?)', (object_id, 'import', title.strip() or 'Импорт', kind, now, now))
+                check_capacity(c, request)
+                c.execute('INSERT INTO objects(id,source,title,kind,created,updated,owner_id) VALUES(?,?,?,?,?,?,?)', (object_id, 'import', title.strip() or 'Импорт', kind, now, now, request.state.owner_id))
                 job_id = db.enqueue(object_id, settings.max_queue, c)
                 c.execute('UPDATE jobs SET collection=? WHERE id=?', (dumps(info), job_id))
                 c.executemany('INSERT INTO reviews(object_id,external_id,text,text_hash,author,rating,likes,published,fetched) VALUES(?,?,?,?,?,?,?,?,?)',
@@ -246,63 +237,56 @@ def create_app(settings=None, start_worker=True):
             raise HTTPException(429, str(exc)) from None
         return {'object_id': object_id, 'id': job_id, 'collection': info}
 
-    @app.get('/api/jobs', dependencies=auth)
-    def jobs():
-        return db.all('SELECT j.*,o.title FROM jobs j JOIN objects o ON o.id=j.object_id ORDER BY j.created DESC LIMIT 100')
+    @app.get('/api/jobs')
+    def jobs(request: Request):
+        return db.all('SELECT j.*,o.title FROM jobs j JOIN objects o ON o.id=j.object_id WHERE o.owner_id=? ORDER BY j.created DESC LIMIT 100', (request.state.owner_id,))
 
-    @app.post('/api/jobs/{job_id}/cancel', dependencies=auth)
-    def cancel(job_id: str):
+    @app.post('/api/jobs/{job_id}/cancel')
+    def cancel(job_id: str, request: Request):
+        job = db.one('SELECT object_id FROM jobs WHERE id=?', (job_id,))
+        object_or_404(job['object_id'] if job else '', request)
         if not db.execute("UPDATE jobs SET status='cancelled',stage='Отменено',finished=?,lease=NULL WHERE id=? AND status IN ('queued','running')", (time.time(), job_id)):
             raise HTTPException(409, 'Задача уже завершена или отсутствует.')
         return {'ok': True}
 
-    @app.post('/api/objects/{object_id}/analyze', dependencies=auth, status_code=202)
-    def reanalyze(object_id: str):
-        object_or_404(object_id)
+    @app.post('/api/objects/{object_id}/analyze', status_code=202)
+    def reanalyze(object_id: str, request: Request):
+        object_or_404(object_id, request)
         try:
-            return {'id': db.enqueue(object_id, settings.max_queue), 'object_id': object_id}
+            with db.connect() as c:
+                c.execute('BEGIN IMMEDIATE')
+                check_capacity(c, request, new_object=False)
+                return {'id': db.enqueue(object_id, settings.max_queue, c), 'object_id': object_id}
         except ValueError as exc:
             raise HTTPException(429, str(exc)) from None
 
-    @app.get('/api/objects', dependencies=auth)
-    def objects():
-        return db.all('''SELECT o.*, (SELECT count(*) FROM reviews r WHERE r.object_id=o.id) AS texts,
+    @app.get('/api/objects')
+    def objects(request: Request):
+        return db.all('''SELECT o.id,o.title,o.source,o.url,o.updated, (SELECT count(*) FROM reviews r WHERE r.object_id=o.id) AS texts,
             (SELECT status FROM jobs j WHERE j.object_id=o.id ORDER BY created DESC LIMIT 1) AS status
-            FROM objects o ORDER BY updated DESC LIMIT 200''')
+            FROM objects o WHERE o.owner_id=? ORDER BY updated DESC LIMIT 200''', (request.state.owner_id,))
 
-    @app.get('/api/objects/{object_id}', dependencies=auth)
-    def detail(object_id: str):
-        obj = object_or_404(object_id)
+    @app.get('/api/objects/{object_id}')
+    def detail(object_id: str, request: Request):
+        obj = object_or_404(object_id, request)
         obj['metadata'] = json.loads(obj['metadata'])
         obj['statistics'] = summarize(db, object_id)
-        obj['history'] = [{'created': r['created'], 'statistics': json.loads(r['statistics'])} for r in db.all('SELECT created,statistics FROM snapshots WHERE object_id=? ORDER BY created DESC LIMIT 60', (object_id,))]
         return obj
 
-    @app.get('/api/objects/{object_id}/reviews', dependencies=auth)
-    def reviews(object_id: str, q: str = '', sentiment: str = '', language: str = '', emotion: str = '',
-                rating: int | None = None, date_from: str = '', date_to: str = '', toxicity_min: float | None = None,
+    @app.get('/api/objects/{object_id}/reviews')
+    def reviews(object_id: str, request: Request, q: str = '', sentiment: str = '', language: str = '',
                 offset: int = 0, limit: int = 50):
-        object_or_404(object_id)
+        object_or_404(object_id, request)
         if offset < 0 or not 1 <= limit <= 100 or len(q) > 200:
             raise HTTPException(422, 'Некорректные параметры страницы.')
         clauses, params = ['object_id=?'], [object_id]
-        for field, value in [('sentiment', sentiment), ('language', language), ('emotion', emotion)]:
+        for field, value in [('sentiment', sentiment), ('language', language)]:
             if value:
                 clauses.append(f"json_extract(analysis,'$.{field}')=?")
                 params.append(value)
         if q:
             clauses.append("text LIKE ? ESCAPE '\\'")
             params.append('%' + q.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%')
-        if rating is not None:
-            clauses.append('rating=?')
-            params.append(rating)
-        for value, op in [(date_from, '>='), (date_to, '<=')]:
-            if value:
-                clauses.append(f'substr(published,1,10){op}?')
-                params.append(value)
-        if toxicity_min is not None:
-            clauses.append("json_extract(analysis,'$.toxicity')>=?")
-            params.append(toxicity_min)
         where = ' AND '.join(clauses)
         count = db.one('SELECT count(*) n FROM reviews WHERE ' + where, params)['n']
         rows = db.all('SELECT * FROM reviews WHERE ' + where + ' ORDER BY id LIMIT ? OFFSET ?', params + [limit, offset])
@@ -310,57 +294,51 @@ def create_app(settings=None, start_worker=True):
             row['analysis'] = json.loads(row['analysis']) if row['analysis'] else None
         return {'total': count, 'items': rows, 'offset': offset, 'limit': limit}
 
-    @app.delete('/api/objects/{object_id}', dependencies=auth)
-    def delete(object_id: str):
-        object_or_404(object_id)
+    @app.delete('/api/objects/{object_id}')
+    def delete(object_id: str, request: Request):
+        object_or_404(object_id, request)
         if db.one("SELECT id FROM jobs WHERE object_id=? AND status='running'", (object_id,)):
             raise HTTPException(409, 'Дождитесь завершения активной задачи перед удалением.')
         db.execute('DELETE FROM objects WHERE id=?', (object_id,))
         app.state.analyzer.cache.clear()
         return {'ok': True}
 
-    @app.get('/api/compare', dependencies=auth)
-    def compare(ids: str):
-        object_ids = list(dict.fromkeys(ids.split(',')))
-        if not 2 <= len(object_ids) <= 6:
-            raise HTTPException(422, 'Выберите от 2 до 6 объектов.')
-        return [{'object': object_or_404(i), 'statistics': summarize(db, i)} for i in object_ids]
+    @app.get('/api/monitors')
+    def monitors(request: Request):
+        return db.all('SELECT m.*,o.title,o.url FROM monitors m JOIN objects o ON o.id=m.object_id WHERE o.owner_id=? ORDER BY next_run', (request.state.owner_id,))
 
-    @app.get('/api/monitors', dependencies=auth)
-    def monitors():
-        return db.all('SELECT m.*,o.title,o.url FROM monitors m JOIN objects o ON o.id=m.object_id ORDER BY next_run')
-
-    @app.put('/api/monitors/{object_id}', dependencies=auth)
-    def set_monitor(object_id: str, body: Monitor):
-        obj = object_or_404(object_id)
+    @app.put('/api/monitors/{object_id}')
+    def set_monitor(object_id: str, body: Monitor, request: Request):
+        obj = object_or_404(object_id, request)
         if obj['source'] != 'youtube':
             raise HTTPException(422, 'Мониторинг доступен для подключённого YouTube API.')
         if body.interval_seconds not in (900, 1800, 3600, 21600, 43200, 86400):
             raise HTTPException(422, 'Недопустимый интервал.')
-        db.execute('INSERT INTO monitors VALUES(?,?,?,?) ON CONFLICT(object_id) DO UPDATE SET interval_seconds=excluded.interval_seconds,enabled=excluded.enabled,next_run=excluded.next_run',
-                   (object_id, body.interval_seconds, int(body.enabled), time.time() + body.interval_seconds))
+        with db.connect() as c:
+            c.execute('BEGIN IMMEDIATE')
+            existing = c.execute('SELECT enabled FROM monitors WHERE object_id=?', (object_id,)).fetchone()
+            if body.enabled and (not existing or not existing['enabled']):
+                if c.execute('SELECT count(*) FROM monitors WHERE enabled=1').fetchone()[0] >= 30:
+                    raise HTTPException(429, 'Лимит мониторинга сервера достигнут.')
+                count = c.execute('SELECT count(*) FROM monitors m JOIN objects o ON o.id=m.object_id WHERE o.owner_id=? AND m.enabled=1', (request.state.owner_id,)).fetchone()[0]
+                if count >= 3:
+                    raise HTTPException(429, 'Можно отслеживать до трёх ссылок одновременно.')
+            c.execute('INSERT INTO monitors VALUES(?,?,?,?) ON CONFLICT(object_id) DO UPDATE SET interval_seconds=excluded.interval_seconds,enabled=excluded.enabled,next_run=excluded.next_run',
+                      (object_id, body.interval_seconds, int(body.enabled), time.time() + body.interval_seconds))
         return {'ok': True}
 
-    @app.delete('/api/monitors/{object_id}', dependencies=auth)
-    def delete_monitor(object_id: str):
+    @app.delete('/api/monitors/{object_id}')
+    def delete_monitor(object_id: str, request: Request):
+        object_or_404(object_id, request)
         db.execute('DELETE FROM monitors WHERE object_id=?', (object_id,))
         return {'ok': True}
 
-    @app.get('/api/notifications', dependencies=auth)
-    def notifications():
-        return db.all('SELECT * FROM notifications ORDER BY created DESC LIMIT 100')
-
-    @app.post('/api/notifications/read', dependencies=auth)
-    def read_notifications():
-        db.execute('UPDATE notifications SET read=1')
-        return {'ok': True}
-
-    @app.get('/api/models', dependencies=auth)
+    @app.get('/api/models')
     def models():
-        benchmarks = []
-        for path in settings.model_dir.glob('benchmark-*/metrics.json'):
-            benchmarks.append(json.loads(path.read_text(encoding='utf-8')))
-        return {'active': app.state.analyzer.manifest, 'error': app.state.analyzer.error, 'benchmarks': benchmarks}
+        path = settings.model_dir / 'comparison.json'
+        return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {
+            'models': [], 'selected': None,
+            'note': 'Сравнение SVM, DistilBERT и XLM-RoBERTa ещё не выполнено. Используется сохранённая базовая модель.'}
 
     @app.get('/api/status', dependencies=auth)
     def status():

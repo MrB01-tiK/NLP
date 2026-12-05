@@ -102,9 +102,11 @@ class Worker:
         collection['texts_per_second'] = processed / elapsed if elapsed else None
         now = time.time()
         with self.db.connect() as c:
-            c.execute('UPDATE jobs SET status=?,stage=?,progress=100,finished=?,lease=NULL,error=?,collection=? WHERE id=?',
+            changed = c.execute("UPDATE jobs SET status=?,stage=?,progress=100,finished=?,lease=NULL,error=?,collection=? WHERE id=? AND status='running'",
                       ('partial' if partial_error else 'completed', 'Завершено с ограничениями' if partial_error else 'Анализ завершён',
-                       now, partial_error, dumps(collection), job['id']))
+                       now, partial_error, dumps(collection), job['id'])).rowcount
+            if not changed:
+                return  # Отмена во время подсчёта статистики не должна превращаться в completed.
             c.execute('INSERT OR REPLACE INTO snapshots(object_id,job_id,created,statistics) VALUES(?,?,?,?)', (obj['id'], job['id'], now, dumps(stats)))
             c.execute('UPDATE objects SET updated=? WHERE id=?', (now, obj['id']))
         if previous and stats['processed'] >= 20:

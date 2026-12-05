@@ -12,7 +12,7 @@ class Settings:
     token: str = field(default_factory=lambda: os.getenv("RIA_ADMIN_TOKEN", ""))
     youtube_key: str = field(default_factory=lambda: os.getenv("YOUTUBE_API_KEY", ""))
     secure_cookie: bool = field(default_factory=lambda: os.getenv("RIA_SECURE_COOKIE", "true").lower() == "true")
-    max_texts: int = field(default_factory=lambda: int(os.getenv("RIA_MAX_TEXTS", "20000")))
+    max_texts: int = field(default_factory=lambda: int(os.getenv("RIA_MAX_TEXTS", "2000")))
     max_queue: int = field(default_factory=lambda: int(os.getenv("RIA_MAX_QUEUE", "50")))
     youtube_budget: int = field(default_factory=lambda: int(os.getenv("RIA_YOUTUBE_DAILY_BUDGET", "8000")))
     threads: int = field(default_factory=lambda: int(os.getenv("RIA_CPU_THREADS", "3")))

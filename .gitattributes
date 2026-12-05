@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.joblib binary
+*.pt binary
+*.gz binary

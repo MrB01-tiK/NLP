@@ -78,8 +78,14 @@ def metrics(model, rows):
     per_language = {}
     for lang in sorted({r['language'] for r in rows}):
         indexes = [i for i, r in enumerate(rows) if r['language'] == lang]
-        per_language[lang] = {'n': len(indexes), 'accuracy': accuracy_score(np.array(y)[indexes], np.array(pred)[indexes]),
-                              'macro_f1': f1_score(np.array(y)[indexes], np.array(pred)[indexes], average='macro', zero_division=0)}
+        actual, predicted = np.array(y)[indexes], np.array(pred)[indexes]
+        language_report = classification_report(actual, predicted, labels=labels, output_dict=True, zero_division=0)
+        per_language[lang] = {'n': len(indexes), 'accuracy': accuracy_score(actual, predicted),
+                              'macro_f1': language_report['macro avg']['f1-score'],
+                              'precision': language_report['macro avg']['precision'],
+                              'recall': language_report['macro avg']['recall'],
+                              'labels': labels, 'confusion_matrix': confusion_matrix(actual, predicted, labels=labels).tolist(),
+                              'support': dict(Counter(actual))}
     return {'n': len(rows), 'accuracy': accuracy_score(y, pred), 'macro_f1': report['macro avg']['f1-score'],
             'precision': report['macro avg']['precision'], 'recall': report['macro avg']['recall'],
             'weighted_f1': report['weighted avg']['f1-score'], 'classification_report': report,

@@ -35,10 +35,10 @@ if __name__ == '__main__':
         print('Created .env. Read RIA_ADMIN_TOKEN locally; it is not printed or sent anywhere.')
     else:
         load_env()
-        if len(os.getenv('RIA_ADMIN_TOKEN', '')) < 24:
-            raise SystemExit('Set RIA_ADMIN_TOKEN (24+ characters), or run: python run.py --init')
         for name in ('OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'OPENBLAS_NUM_THREADS'):
             os.environ.setdefault(name, os.getenv('RIA_CPU_THREADS', '3'))
+        from reviewai.prepare import ensure_models
+        ensure_models()
         import uvicorn
         uvicorn.run('reviewai.app:app', host=args.host, port=args.port, workers=1,
                     limit_concurrency=24, backlog=64, timeout_keep_alive=5,

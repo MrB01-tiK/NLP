@@ -201,17 +201,18 @@ def test_auth_csrf_and_parameterization(api_client):
     client, app, settings = api_client
     assert client.get('/healthz').status_code == 200
     assert client.get('/api/status').status_code == 401
-    assert client.post('/api/login', json={'token': 'некорректный ключ'}).status_code == 401
-    assert client.post('/api/login', json={'token': settings.token}, headers={'Origin': 'https://other.example'}).status_code == 403
-    login = client.post('/api/login', json={'token': settings.token})
-    assert login.status_code == 200 and 'HttpOnly' in login.headers['set-cookie']
-    assert client.get('/api/status').status_code == 200
+    assert client.get('/api/config').status_code == 200
+    assert client.get('/api/objects').json() == []
+    assert client.post('/api/login', json={'token': settings.token}).status_code == 404
+    assert client.post('/api/jobs', json={'urls': ['https://youtu.be/abcdefghijk']}, headers={'Origin': 'https://other.example'}).status_code == 403
+    assert client.get('/api/status', headers={'Authorization': 'Bearer ' + settings.token}).status_code == 200
     assert client.get("/api/objects/' OR 1=1 --").status_code == 404
     assert client.post('/api/jobs', json={'urls': ['http://127.0.0.1']}).status_code == 422
     assert client.post('/api/jobs', json={'urls': ['https://kaspi.kz/shop/p/test-1/']}).status_code == 422
-    assert client.get('/').headers['content-security-policy'].find("script-src 'self'") >= 0
-    client.post('/api/logout')
-    assert client.get('/api/objects').status_code == 401
+    response = client.get('/')
+    assert "script-src 'self'" in response.headers['content-security-policy']
+    assert 'RIA_ADMIN_TOKEN' not in response.text
+    assert client.cookies.get('ria_visitor')
 
 
 def test_real_data_end_to_end(api_client):
@@ -241,7 +242,8 @@ def test_real_data_end_to_end(api_client):
     assert stats['total'] == stats['processed'] == 3
     assert sum(stats['sentiments'].values()) == 3
     assert sum(stats['percentages'].values()) == pytest.approx(100, abs=.02)
-    assert stats['mean_toxicity'] is None or 0 <= stats['mean_toxicity'] <= 1
+    assert set(stats['sentiments']) == {'positive', 'negative', 'neutral', 'uncertain'}
+    assert stats['keywords_sample'] == 3 and stats['keywords']
     assert client.get('/api/objects/' + object_id + '/reviews?q=%25', headers=headers).json()['total'] == 0
     reviews = client.get('/api/objects/' + object_id + '/reviews', headers=headers).json()
     assert len(reviews['items']) == 3
@@ -258,16 +260,19 @@ def test_abstention_and_actual_rating_not_an_input(api_client):
     outputs = analyzer.analyze([text, text])
     assert outputs[0] == outputs[1]
     comment = analyzer.analyze([text], kind='comment')[0]
-    assert comment['sentiment'] == 'uncertain'
-    assert comment['confidence'] is None
-    assert comment['toxicity'] is None or 0 <= comment['toxicity'] <= 1
+    assert comment == outputs[0]
+    assert analyzer.analyze(['12345'])[0]['sentiment'] == 'uncertain'
+    assert analyzer.analyze(['12345'])[0]['reason'] == 'language_unknown'
+    assert len(analyzer.models) == 1
 
 
 def test_missing_configuration_fails_closed(tmp_path):
     from reviewai.app import create_app
     settings = Settings(data_dir=tmp_path, model_dir=tmp_path / 'models', token='')
     with TestClient(create_app(settings, start_worker=False)) as client:
-        assert client.get('/api/status').status_code == 503
+        assert client.get('/api/status').status_code == 401
+        assert client.get('/api/config').json()['model_ready'] is False
+        assert client.post('/api/jobs', json={'urls': ['https://youtu.be/abcdefghijk']}).status_code == 503
         assert client.get('/healthz').status_code == 200
 
 
@@ -275,6 +280,10 @@ def test_monitor_controls(api_client):
     client, app, settings = api_client
     headers = {'Authorization': 'Bearer ' + settings.token}
     insert_object(app.state.db, 'monitor-fixture', 'youtube')
+    client.get('/api/config')
+    import hashlib
+    owner = hashlib.sha256(client.cookies.get('ria_visitor').encode()).hexdigest()
+    app.state.db.execute('UPDATE objects SET owner_id=?', (owner,))
     response = client.put('/api/monitors/monitor-fixture', headers=headers, json={'interval_seconds': 900, 'enabled': True})
     assert response.status_code == 200
     assert client.get('/api/monitors', headers=headers).json()[0]['enabled'] == 1
@@ -283,3 +292,206 @@ def test_monitor_controls(api_client):
     assert client.get('/api/monitors', headers=headers).json()[0]['enabled'] == 0
     client.delete('/api/monitors/monitor-fixture', headers=headers)
     assert client.get('/api/monitors', headers=headers).json() == []
+
+
+def test_anonymous_visitors_are_isolated(api_client):
+    first, app, settings = api_client
+    first.get('/api/config')
+    response = first.post('/api/import', data={'text': 'Protocol fixture', 'title': '<script>alert(1)</script>'})
+    assert response.status_code == 202
+    obj, job = response.json()['object_id'], response.json()['id']
+    original_cookie = first.cookies.get('ria_visitor')
+    first.cookies.clear()
+    assert first.get('/api/objects').json() == []
+    assert first.get('/api/jobs').json() == []
+    assert first.get('/api/monitors').json() == []
+    for suffix in ['', '/reviews']:
+        assert first.get('/api/objects/' + obj + suffix).status_code == 404
+    assert first.post('/api/jobs/' + job + '/cancel').status_code == 404
+    assert first.put('/api/monitors/' + obj, json={'enabled': True}).status_code == 404
+    assert first.delete('/api/monitors/' + obj).status_code == 404
+    assert first.delete('/api/objects/' + obj).status_code == 404
+    first.cookies.clear()
+    first.cookies.set('ria_visitor', original_cookie)
+    assert first.get('/api/objects/' + obj).status_code == 200
+    assert 'owner_id' not in first.get('/api/objects/' + obj).json()
+
+
+def test_legacy_migration_preserves_data_and_foreign_keys(tmp_path):
+    import sqlite3
+    path = tmp_path / 'legacy.sqlite3'
+    with sqlite3.connect(path) as c:
+        c.executescript("""CREATE TABLE objects(id TEXT PRIMARY KEY,source TEXT NOT NULL,url TEXT UNIQUE,
+            title TEXT NOT NULL,kind TEXT NOT NULL,metadata TEXT NOT NULL DEFAULT '{}',created REAL NOT NULL,updated REAL NOT NULL);
+            INSERT INTO objects VALUES('old','youtube','https://example.test','title','comment','{}',0,0);
+            CREATE TABLE reviews(id INTEGER PRIMARY KEY,object_id TEXT NOT NULL REFERENCES objects(id) ON DELETE CASCADE,
+            external_id TEXT NOT NULL,text TEXT NOT NULL,text_hash TEXT NOT NULL,author TEXT,rating REAL,likes INTEGER DEFAULT 0,
+            published TEXT,parent_id TEXT,analysis TEXT,model_version TEXT,seen_job TEXT,fetched REAL NOT NULL, UNIQUE(object_id,external_id));
+            INSERT INTO reviews(id,object_id,external_id,text,text_hash,fetched) VALUES(1,'old','x','preserved','h',0);""")
+    db = Database(path)
+    db.initialize()
+    db.initialize()
+    assert db.one('SELECT text FROM reviews')['text'] == 'preserved'
+    assert db.one('SELECT owner_id FROM objects')['owner_id'] == ''
+    db.execute("INSERT INTO objects(id,source,url,title,kind,created,updated,owner_id) VALUES('new','youtube','https://example.test','second','comment',0,0,'visitor')")
+    assert db.all('PRAGMA foreign_key_check') == []
+    db.execute("DELETE FROM objects WHERE id='old'")
+    assert db.all('SELECT * FROM reviews') == []
+
+
+def test_source_link_public_without_youtube_key(api_client):
+    client, app, settings = api_client
+    response = client.post('/api/jobs', json={'urls': ['https://youtu.be/abcdefghijk']})
+    assert response.status_code == 422
+    assert 'key=' not in response.text
+    assert client.get('/api/objects').json() == []
+
+
+def test_aggregate_old_labels_and_empty_text(db):
+    from reviewai.analytics import summarize
+    insert_object(db)
+    for i, label in enumerate(['very_positive', 'mixed', 'very_negative']):
+        db.execute('INSERT INTO reviews(object_id,external_id,text,text_hash,analysis,fetched) VALUES(?,?,?,?,?,?)',
+                   ('object',str(i),'😀','h',dumps({'sentiment': label, 'language':'unknown', 'confidence':.8, 'aspects':[]}),time.time()))
+    result = summarize(db, 'object')
+    assert result['sentiments'] == {'positive':1, 'negative':1, 'neutral':0, 'uncertain':1}
+    assert result['keywords'] == {}
+
+def test_preparation_uses_validation_and_resumes(tmp_path, monkeypatch):
+    from reviewai import prepare
+    settings = Settings(data_dir=tmp_path / 'data', model_dir=tmp_path / 'models')
+    calls = []
+    # Protocol numbers only: test selection logic, never publish these as NLP metrics.
+    def simulated_stage(name, config):
+        calls.append(name)
+        folder = config.model_dir / name
+        folder.mkdir(exist_ok=True)
+        artifact = folder / 'protocol.txt'
+        artifact.write_text('protocol', encoding='utf-8')
+        import hashlib
+        prepare.save_json(folder / 'manifest.json', {'artifacts': {'protocol.txt': hashlib.sha256(artifact.read_bytes()).hexdigest()}})
+        return {'id':name, 'name':name, 'folder':name, 'status':'ready', 'dataset_hash':'protocol',
+                'validation':{'macro_f1':{'svm':.9,'distilbert':.5,'xlm-roberta':.4}[name]},
+                'test':{'macro_f1':{'svm':.3,'distilbert':.8,'xlm-roberta':.7}[name]}}
+    monkeypatch.setattr(prepare, 'supervise', simulated_stage)
+    prepare.prepare_all(settings, False)
+    assert calls == ['svm','distilbert','xlm-roberta']
+    assert (settings.model_dir / 'active.txt').read_text() == 'svm'
+    prepare.prepare_all(settings, False)
+    assert len(calls) == 3
+    (settings.model_dir / 'svm' / 'protocol.txt').write_text('corrupt')
+    prepare.prepare_all(settings, False)
+    assert calls[-1] == 'svm' and len(calls) == 4
+
+
+def test_preparation_failure_is_not_retried_forever(tmp_path, monkeypatch):
+    from reviewai import prepare
+    settings = Settings(data_dir=tmp_path / 'data', model_dir=tmp_path / 'models')
+    calls = []
+    def unavailable(name, config):
+        calls.append(name)
+        raise RuntimeError('Protocol resource limit')
+    monkeypatch.setattr(prepare, 'supervise', unavailable)
+    prepare.prepare_all(settings, False)
+    prepare.prepare_all(settings, False)
+    assert len(calls) == 3
+    prepare.prepare_all(settings, True)
+    assert len(calls) == 6
+    assert not (settings.model_dir / 'active.txt').exists()
+
+
+def test_svm_preparation_round_trip_on_small_real_corpus(tmp_path, monkeypatch):
+    from collections import Counter
+    from reviewai import prepare
+    from reviewai.nlp import Analyzer
+    if not (ROOT / 'data/training/go_test.tsv').exists():
+        pytest.skip('Real corpora not downloaded')
+    original = prepare.corpus(ROOT / 'data/training')
+    tiny = {}
+    for split, rows in original.items():
+        counts, chosen = Counter(), []
+        for row in rows:
+            key = (row['language'], row['label'])
+            if counts[key] < (12 if split == 'train' else 4):
+                chosen.append(row)
+                counts[key] += 1
+        tiny[split] = chosen
+    monkeypatch.setattr(prepare, 'corpus', lambda directory: tiny)
+    settings = Settings(data_dir=tmp_path / 'data', model_dir=tmp_path / 'models')
+    # Small integration fit in a temporary directory, not a benchmark or phone training run.
+    prepare.stage('svm', settings)
+    record = json.loads((settings.model_dir / 'svm-result.json').read_text(encoding='utf-8'))
+    assert record['training'] == 'trained'
+    assert set(record['test']['per_language']) == {'ru', 'kk', 'en'}
+    assert record['test']['n'] == len(tiny['test'])
+    assert prepare.artifact_ready(settings, record)
+    (settings.model_dir / 'active.txt').write_text(record['folder'], encoding='utf-8')
+    analyzer = Analyzer(settings.model_dir)
+    assert len(analyzer.analyze([tiny['test'][0]['text']])) == 1
+    assert not (settings.model_dir / '.preparing-svm').exists()
+
+@pytest.mark.parametrize('architecture', ['distilbert', 'xlm-roberta'])
+def test_transformer_local_round_trip_protocol(tmp_path, architecture):
+    torch = pytest.importorskip('torch')
+    transformers = pytest.importorskip('transformers')
+    from tokenizers import Tokenizer
+    from tokenizers.models import WordLevel
+    from tokenizers.pre_tokenizers import Whitespace
+    from reviewai.nlp import TransformerPredictor
+    # Tiny random weights only test serialization/inference plumbing. Never production or quality metrics.
+    tokenizer = Tokenizer(WordLevel({'[PAD]':0, '[UNK]':1, 'protocol':2, 'text':3}, unk_token='[UNK]'))
+    tokenizer.pre_tokenizer = Whitespace()
+    fast = transformers.PreTrainedTokenizerFast(tokenizer_object=tokenizer, pad_token='[PAD]', unk_token='[UNK]')
+    labels = {0:'negative', 1:'neutral', 2:'positive'}
+    common = dict(vocab_size=4, num_labels=3, id2label=labels, label2id={v:k for k,v in labels.items()}, pad_token_id=0)
+    if architecture == 'distilbert':
+        config = transformers.DistilBertConfig(**common, n_layers=1, n_heads=2, dim=16, hidden_dim=32)
+    else:
+        config = transformers.XLMRobertaConfig(**common, num_hidden_layers=1, num_attention_heads=2, hidden_size=16, intermediate_size=32)
+    model = transformers.AutoModelForSequenceClassification.from_config(config)
+    model.save_pretrained(tmp_path, safe_serialization=True)
+    fast.save_pretrained(tmp_path)
+    loaded = TransformerPredictor(str(tmp_path), threads=1)
+    probabilities = loaded.predict_proba(['protocol text'] * 3)
+    assert probabilities.shape == (3,3)
+    assert probabilities.sum(axis=1).tolist() == pytest.approx([1,1,1])
+    assert set(loaded.predict(['protocol text'])) <= set(labels.values())
+
+def test_cancellation_during_summary_is_preserved(db, monkeypatch):
+    from types import SimpleNamespace
+    from reviewai import worker as worker_module
+    from reviewai.analytics import summarize
+    insert_object(db)
+    db.execute('INSERT INTO reviews(object_id,external_id,text,text_hash,fetched) VALUES(?,?,?,?,?)',
+               ('object','id','protocol text','hash',time.time()))
+    job_id = db.enqueue('object')
+    analyzer = SimpleNamespace(version='protocol', analyze=lambda texts, kind: [
+        {'sentiment':'uncertain','language':'unknown','confidence':None,'aspects':[]} for _ in texts])
+    def cancel_during_summary(database, object_id):
+        database.execute("UPDATE jobs SET status='cancelled' WHERE id=?", (job_id,))
+        return summarize(database, object_id)
+    monkeypatch.setattr(worker_module, 'summarize', cancel_during_summary)
+    asyncio.run(worker_module.Worker(None, db, analyzer).process(db.claim()))
+    assert db.one('SELECT status FROM jobs')['status'] == 'cancelled'
+    assert db.one('SELECT count(*) n FROM snapshots')['n'] == 0
+
+
+def test_preparation_memory_limit_terminates_child(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from reviewai import prepare
+    settings = Settings(data_dir=tmp_path / 'data', model_dir=tmp_path / 'models')
+    class Process:
+        pid = 123
+        returncode = None
+        def poll(self): return self.returncode
+        def terminate(self): self.returncode = -15
+        def wait(self, timeout=None): return self.returncode
+    process = Process()
+    monkeypatch.setattr(prepare.subprocess, 'Popen', lambda *a, **k: process)
+    monkeypatch.setattr(prepare.psutil, 'virtual_memory', lambda: SimpleNamespace(available=8 * 1024**3))
+    monkeypatch.setattr(prepare.psutil, 'Process', lambda pid: SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=5 * 1024**3)))
+    monkeypatch.setattr(prepare, 'temperature', lambda: None)
+    monkeypatch.setattr(prepare.time, 'sleep', lambda seconds: None)
+    with pytest.raises(RuntimeError, match='RAM'):
+        prepare.supervise('svm', settings)
+    assert process.returncode == -15

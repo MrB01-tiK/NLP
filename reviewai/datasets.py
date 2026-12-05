@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 import random
 import urllib.request
 import zipfile
@@ -30,7 +31,9 @@ def download(url, path, provenance):
             content = response.read(100 * 1024 * 1024 + 1)
         if len(content) > 100 * 1024 * 1024:
             raise ValueError('Dataset download exceeds 100 MiB')
-        path.write_bytes(content)
+        temporary = path.with_suffix(path.suffix + '.tmp')
+        temporary.write_bytes(content)
+        os.replace(temporary, path)
     content = path.read_bytes()
     provenance.append({'file': path.name, 'url': url, 'sha256': hashlib.sha256(content).hexdigest(), 'bytes': len(content)})
     return content
@@ -69,9 +72,10 @@ def prepare(directory, ru_limit=18000):
             rating = int(r['label']) + 1
             rows.append({'text': r['text'], 'label': 'negative' if rating <= 2 else 'neutral' if rating == 3 else 'positive',
                          'language': 'kk', 'source': 'kazsandra', 'split': split, 'rating': rating})
-    with (directory / 'reviews.jsonl').open('w', encoding='utf-8') as f:
+    with (directory / 'reviews.jsonl.tmp').open('w', encoding='utf-8') as f:
         for row in rows:
             f.write(json.dumps(row, ensure_ascii=False) + '\n')
+    os.replace(directory / 'reviews.jsonl.tmp', directory / 'reviews.jsonl')
     # Official emotion and sentiment mapping, preserved as separate tasks.
     prefix = 'https://raw.githubusercontent.com/google-research/google-research/master/goemotions/data/'
     for name in ['train.tsv', 'dev.tsv', 'test.tsv', 'emotions.txt', 'sentiment_mapping.json']:

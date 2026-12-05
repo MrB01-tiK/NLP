@@ -62,8 +62,25 @@ class Database:
                 created REAL NOT NULL, message TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS quota (day TEXT PRIMARY KEY, units INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS runtime (name TEXT PRIMARY KEY, value TEXT NOT NULL);
-            PRAGMA user_version=1;
             """)
+            # Старые записи сохраняются, но доступны только администратору.
+            if 'owner_id' not in {r['name'] for r in c.execute('PRAGMA table_info(objects)')}:
+                c.execute('PRAGMA foreign_keys=OFF')
+                c.execute('BEGIN IMMEDIATE')
+                c.execute("""CREATE TABLE objects_new (
+                    id TEXT PRIMARY KEY, source TEXT NOT NULL, url TEXT,
+                    title TEXT NOT NULL, kind TEXT NOT NULL, metadata TEXT NOT NULL DEFAULT '{}',
+                    created REAL NOT NULL, updated REAL NOT NULL,
+                    owner_id TEXT NOT NULL DEFAULT '', UNIQUE(owner_id,url))""")
+                c.execute('INSERT INTO objects_new SELECT *,\'\' FROM objects')
+                c.execute('DROP TABLE objects')
+                c.execute('ALTER TABLE objects_new RENAME TO objects')
+                if c.execute('PRAGMA foreign_key_check').fetchone():
+                    raise ValueError('Database migration failed: foreign keys')
+                c.commit()
+                c.execute('PRAGMA foreign_keys=ON')
+            c.execute('CREATE INDEX IF NOT EXISTS object_owner ON objects(owner_id)')
+            c.execute('PRAGMA user_version=2')
 
     def all(self, sql, args=()):
         with self.connect() as c:
