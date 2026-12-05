@@ -1,0 +1,9 @@
+# Set RIA_DOMAIN to the real DNS name when starting Caddy.
+{$RIA_DOMAIN} {
+    encode zstd gzip
+    request_body {
+        max_size 12MB
+    }
+    reverse_proxy 127.0.0.1:8000
+    header Strict-Transport-Security "max-age=31536000"
+}

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark"><meta name="description" content="Локальная аналитика отзывов и комментариев. Данные, источники и измеренное качество моделей.">
+  <title>Review Intelligence AI</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%237c6af3'/%3E%3Cpath d='M8 23V14h4v9m2 0V8h4v15m2 0V11h4v12' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/vendor/chart.umd.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">К содержимому</a>
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="#home"><span class="brand-mark" aria-hidden="true">▥</span><span>Review Intelligence<small>AI ANALYTICS PLATFORM</small></span></a>
+    <div class="nav-caption">РАБОЧЕЕ ПРОСТРАНСТВО</div>
+    <nav aria-label="Основная навигация">
+      <a href="#home" data-page="home"><span aria-hidden="true">◫</span>Обзор</a>
+      <a href="#reviews" data-page="reviews"><span aria-hidden="true">▤</span>Анализ отзывов</a>
+      <a href="#youtube" data-page="youtube"><span aria-hidden="true">▷</span>Анализ YouTube</a>
+      <a href="#compare" data-page="compare"><span aria-hidden="true">⇄</span>Сравнение</a>
+      <a href="#monitoring" data-page="monitoring"><span aria-hidden="true">◉</span>Мониторинг</a>
+      <a href="#history" data-page="history"><span aria-hidden="true">◷</span>История анализов</a>
+      <div class="nav-caption">УПРАВЛЕНИЕ</div>
+      <a href="#models" data-page="models"><span aria-hidden="true">⬡</span>NLP-модели</a>
+      <a href="#server" data-page="server"><span aria-hidden="true">▦</span>Состояние сервера</a>
+      <a href="#settings" data-page="settings"><span aria-hidden="true">⚙</span>Настройки</a>
+    </nav>
+    <div class="sidebar-bottom"><span class="status-dot" id="server-dot"></span><span id="connection-label">Подключение к серверу</span><small>Ваши данные · Ваш сервер</small></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><div><button class="icon-button mobile-menu" id="menu-button" aria-label="Открыть меню" aria-expanded="false">☰</button><span class="breadcrumb">Рабочее пространство <b>/</b> <span id="crumb">Обзор</span></span></div><div class="header-actions"><span class="local-badge">Локальный AI</span><button class="icon-button" id="notifications-button" aria-label="Уведомления">♧<span id="notification-count"></span></button><button id="logout" class="avatar" title="Выйти">RI</button></div></header>
+    <main id="main" tabindex="-1">
+      <section class="page-heading"><div><div class="eyebrow" id="eyebrow">ОТ ДАННЫХ К РЕШЕНИЯМ</div><h1 id="page-title">Понимайте, что говорят люди.</h1><p id="page-description">Отзывы и комментарии — в одном аналитическом пространстве.</p></div><span class="date-label" id="today"></span></section>
+      <div id="page-content"></div>
+    </main>
+    <footer>Review Intelligence AI <span>Анализ выборки, а не мнение всей аудитории.</span></footer>
+  </div>
+  <dialog id="login-dialog" aria-labelledby="login-title"><form id="login-form"><span class="brand-mark">▥</span><h2 id="login-title">Ваше аналитическое пространство</h2><p>Введите ключ администратора, заданный в <code>RIA_ADMIN_TOKEN</code> на сервере.</p><label for="admin-token">Ключ доступа</label><input id="admin-token" type="password" autocomplete="current-password" required minlength="24"><button class="primary" type="submit">Войти в платформу <span>→</span></button><p id="login-error" role="alert"></p><small>Ключ не сохраняется в хранилище браузера.</small></form></dialog>
+  <dialog id="notification-dialog" aria-labelledby="notification-title"><div class="dialog-header"><h2 id="notification-title">Уведомления</h2><button class="icon-button" id="close-notifications" aria-label="Закрыть">×</button></div><div id="notifications"></div><button id="read-notifications" class="secondary">Отметить прочитанными</button></dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

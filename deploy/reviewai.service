@@ -1,0 +1,34 @@
+[Unit]
+Description=Review Intelligence AI
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=reviewai
+Group=reviewai
+WorkingDirectory=/opt/review-intelligence
+EnvironmentFile=/opt/review-intelligence/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/review-intelligence/.venv/bin/python /opt/review-intelligence/run.py --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+TimeoutStopSec=100
+KillSignal=SIGTERM
+MemoryHigh=4G
+MemoryMax=5G
+CPUQuota=300%
+TasksMax=128
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/review-intelligence/data
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
