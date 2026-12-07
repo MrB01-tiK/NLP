@@ -1,0 +1,11 @@
+-r requirements-ml.txt
+pandas>=2.2,<3
+matplotlib>=3.8,<4
+gensim>=4.4,<5
+nltk>=3.9,<4
+nbformat>=5.10,<6
+nbclient>=0.10,<1
+ipykernel>=6.29,<7
+python-docx>=1.1,<2
+python-pptx>=1.0,<2
+reportlab>=4.2,<5

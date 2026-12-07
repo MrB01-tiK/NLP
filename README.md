@@ -175,7 +175,32 @@ API не имеет маршрутов обучения, запуска shell и
 
 Доверенные прокси ограничены loopback; не запускайте несколько Uvicorn workers. Модели joblib — только локальные доверенные артефакты с проверкой SHA-256, не пользовательские загрузки. Файлы импортов не исполняются. Старые необязательные Telegram-настройки могут использоваться worker только если владелец явно их настроил; по умолчанию уведомления внешним сервисам выключены.
 
-## Проверки
+## Экзаменационный эксперимент
+
+Исходные данные — уже сохранённый `data/training/rureviews.tsv` (RuReviews, Apache-2.0). Для получения исходного файла на новом компьютере: `python -m reviewai.datasets`; обновлённый загрузчик исключает IMDB. Экзамен использует только RuReviews, не старый `reviews.jsonl`. Уникальность корпуса среди групп подтвердите у преподавателя.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install --progress-bar off -r requirements-exam.txt
+# Только ноутбук NVIDIA: CUDA-сборка вместо CPU-сборки (не устанавливать на ARM64).
+.\.venv\Scripts\python.exe -m pip install --progress-bar off torch==2.7.1 --index-url https://download.pytorch.org/whl/cu128
+.\.venv\Scripts\python.exe -m reviewai.exam --stage data
+.\.venv\Scripts\python.exe -m reviewai.exam --stage svm
+.\.venv\Scripts\python.exe -m reviewai.exam --stage bpe
+.\.venv\Scripts\python.exe -m reviewai.exam --stage lda
+.\.venv\Scripts\python.exe -m reviewai.exam --stage gru
+.\.venv\Scripts\python.exe -m reviewai.exam --stage transformer
+.\.venv\Scripts\python.exe -m reviewai.exam --stage evaluate
+.\.venv\Scripts\python.exe -m reviewai.exam --stage llm
+.\.venv\Scripts\python.exe -m reviewai.exam_materials
+```
+
+В VS Code откройте `final_nlp_project.ipynb`, выберите `.venv` и выполните Restart Kernel → Run All. Готовые SVM/GRU/Transformer повторно не обучаются; notebook проверяет хеши, загружает веса и отображает реальные результаты. Данные: `data/exam`; веса: `models/exam`; компактные результаты и графики: `results/exam`. Отчёт и презентация: `report/`, `presentation/`.
+
+LLM использует `OPENAI_API_KEY` из `.env`; при отсутствии ключа записывает `not_run`. Тарифы задаются в `EXAM_LLM_INPUT_PER_MILLION` и `EXAM_LLM_OUTPUT_PER_MILLION` после проверки цен. Сырые ответы остаются в игнорируемом `data/exam`. Не добавляйте в Git исходные тексты, `.env` и веса. До повторного платного запуска проверьте сохранённые ответы.
+
+Обучение лёгких моделей на POCO и перенос нейросетевых весов требуют подключения к телефону; локальный эксперимент не доказывает работу ARM64. Сайт сохраняет прежнюю активную модель; новые экзаменационные веса не активируются автоматически.
+
+## Проверки проекта
 
 Проверено 05.12.2026: 40 системных тестов пройдены; 2 проверки трансформеров пропущены в .venv и отдельно пройдены в установленном глобальном Python; 1 браузерный сценарий пройден. Есть предупреждение deprecation Starlette/httpx. Это проверки Windows, не телефона.
 

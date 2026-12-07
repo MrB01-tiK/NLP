@@ -1,0 +1,355 @@
+{
+  "model": "svm",
+  "dataset_sha256": "47523c9e9e832bc2da729eeb28a2aecdbd99d6bde71783aeef17b90c1fc09308",
+  "training_seconds": 12.508031299978029,
+  "selected": {
+    "preprocess": "stem",
+    "C": 0.5,
+    "ngram_range": [
+      1,
+      2
+    ],
+    "min_df": 1,
+    "validation_f1": 0.7078503502035157
+  },
+  "candidates": [
+    {
+      "preprocess": "minimal",
+      "C": 0.5,
+      "ngram_range": [
+        1,
+        1
+      ],
+      "min_df": 1,
+      "validation_f1": 0.6515310389913339
+    },
+    {
+      "preprocess": "minimal",
+      "C": 0.5,
+      "ngram_range": [
+        1,
+        1
+      ],
+      "min_df": 2,
+      "validation_f1": 0.6480427662880305
+    },
+    {
+      "preprocess": "minimal",
+      "C": 0.5,
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 1,
+      "validation_f1": 0.6767334843726474
+    },
+    {
+      "preprocess": "minimal",
+      "C": 0.5,
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 2,
+      "validation_f1": 0.6695401747509145
+    },
+    {
+      "preprocess": "minimal",
+      "C": 1,
+      "ngram_range": [
+        1,
+        1
+      ],
+      "min_df": 1,
+      "validation_f1": 0.6433154413317962
+    },
+    {
+      "preprocess": "minimal",
+      "C": 1,
+      "ngram_range": [
+        1,
+        1
+      ],
+      "min_df": 2,
+      "validation_f1": 0.6396700214420786
+    },
+    {
+      "preprocess": "minimal",
+      "C": 1,
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 1,
+      "validation_f1": 0.6798268622737783
+    },
+    {
+      "preprocess": "minimal",
+      "C": 1,
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 2,
+      "validation_f1": 0.6685110569172329
+    },
+    {
+      "preprocess": "minimal",
+      "C": 2,
+      "ngram_range": [
+        1,
+        1
+      ],
+      "min_df": 1,
+      "validation_f1": 0.6379265984006931
+    },
+    {
+      "preprocess": "minimal",
+      "C": 2,
+      "ngram_range": [
+        1,
+        1
+      ],
+      "min_df": 2,
+      "validation_f1": 0.6194943186746465
+    },
+    {
+      "preprocess": "minimal",
+      "C": 2,
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 1,
+      "validation_f1": 0.6820417016979201
+    },
+    {
+      "preprocess": "minimal",
+      "C": 2,
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 2,
+      "validation_f1": 0.661892236810456
+    },
+    {
+      "preprocess": "stem",
+      "C": 0.5,
+      "ngram_range": [
+        1,
+        1
+      ],
+      "min_df": 1,
+      "validation_f1": 0.6840101027278624
+    },
+    {
+      "preprocess": "stem",
+      "C": 0.5,
+      "ngram_range": [
+        1,
+        1
+      ],
+      "min_df": 2,
+      "validation_f1": 0.6911980581904578
+    },
+    {
+      "preprocess": "stem",
+      "C": 0.5,
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 1,
+      "validation_f1": 0.7078503502035157
+    },
+    {
+      "preprocess": "stem",
+      "C": 0.5,
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 2,
+      "validation_f1": 0.6953074457630216
+    },
+    {
+      "preprocess": "stem",
+      "C": 1,
+      "ngram_range": [
+        1,
+        1
+      ],
+      "min_df": 1,
+      "validation_f1": 0.6801074519215318
+    },
+    {
+      "preprocess": "stem",
+      "C": 1,
+      "ngram_range": [
+        1,
+        1
+      ],
+      "min_df": 2,
+      "validation_f1": 0.69368350069564
+    },
+    {
+      "preprocess": "stem",
+      "C": 1,
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 1,
+      "validation_f1": 0.6883651739650508
+    },
+    {
+      "preprocess": "stem",
+      "C": 1,
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 2,
+      "validation_f1": 0.6907590851995699
+    },
+    {
+      "preprocess": "stem",
+      "C": 2,
+      "ngram_range": [
+        1,
+        1
+      ],
+      "min_df": 1,
+      "validation_f1": 0.6739831323836589
+    },
+    {
+      "preprocess": "stem",
+      "C": 2,
+      "ngram_range": [
+        1,
+        1
+      ],
+      "min_df": 2,
+      "validation_f1": 0.6710983902764726
+    },
+    {
+      "preprocess": "stem",
+      "C": 2,
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 1,
+      "validation_f1": 0.688317767525488
+    },
+    {
+      "preprocess": "stem",
+      "C": 2,
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 2,
+      "validation_f1": 0.6854250252649031
+    }
+  ],
+  "top_words": {
+    "negative": [
+      "ужасн",
+      "спор",
+      "не",
+      "вообщ",
+      "деньг",
+      "ужас",
+      "продавец",
+      "товар",
+      "не пришл",
+      "не совет",
+      "не рекоменд",
+      "не вернул"
+    ],
+    "neutral": [
+      "не очен",
+      "материа",
+      "три звезд",
+      "выгляд",
+      "мал",
+      "швы",
+      "обидн",
+      "втор",
+      "звезд",
+      "неплох",
+      "не понрав",
+      "не плох"
+    ],
+    "positive": [
+      "отличн",
+      "хорош",
+      "спасиб",
+      "довольн",
+      "супер",
+      "рекоменд",
+      "идеальн",
+      "немн",
+      "очен довольн",
+      "сел",
+      "классн",
+      "недел"
+    ]
+  },
+  "validation": {
+    "accuracy": 0.7088888888888889,
+    "macro_f1": 0.7078503502035157,
+    "precision": 0.7069551839446374,
+    "recall": 0.7088888888888888,
+    "confusion_matrix": [
+      [
+        102,
+        42,
+        6
+      ],
+      [
+        43,
+        88,
+        19
+      ],
+      [
+        4,
+        17,
+        129
+      ]
+    ],
+    "n": 450,
+    "prediction_seconds": 0.06967649998841807
+  },
+  "test": {
+    "accuracy": 0.7177777777777777,
+    "macro_f1": 0.7172076819567949,
+    "precision": 0.7173371985637317,
+    "recall": 0.7177777777777777,
+    "confusion_matrix": [
+      [
+        102,
+        38,
+        10
+      ],
+      [
+        35,
+        95,
+        20
+      ],
+      [
+        4,
+        20,
+        126
+      ]
+    ],
+    "n": 450,
+    "prediction_seconds": 1.1329083999735303
+  },
+  "size_mb": 0.9478178024291992,
+  "artifacts": {
+    "models/exam/svm.joblib": "f5becd5cf121d5c56efd95079328192d7021da3b6f659311c796d67532282d44"
+  }
+}

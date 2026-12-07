@@ -1,0 +1,31 @@
+{
+  "source": "https://github.com/sismetanin/rureviews",
+  "license": "Apache-2.0",
+  "license_url": "https://raw.githubusercontent.com/sismetanin/rureviews/master/LICENSE",
+  "raw_sha256": "db226708d966a1506560136ef85b33ea326eaf6119465d4b1edb5bf9395330fd",
+  "sha256": "47523c9e9e832bc2da729eeb28a2aecdbd99d6bde71783aeef17b90c1fc09308",
+  "original_n": 90000,
+  "eligible_n": 4200,
+  "n": 3000,
+  "classes": {
+    "negative": 1000,
+    "neutral": 1000,
+    "positive": 1000
+  },
+  "splits": {
+    "test": 450,
+    "train": 2100,
+    "validation": 450
+  },
+  "mean_words": 32.77133333333333,
+  "median_words": 26.0,
+  "vocabulary": 11074,
+  "seed": 42,
+  "near_duplicate_threshold": 0.9,
+  "limitations": [
+    "Длинные отзывы об одежде; оценки покупателей являются шумной разметкой.",
+    "Выборка только RU: не доказывает качество EN, KK или YouTube.",
+    "Контакты удалены автоматически; имена/адреса в свободном тексте могут сохраниться. Не публиковать корпус.",
+    "Уникальность датасета среди групп необходимо подтвердить у преподавателя."
+  ]
+}
