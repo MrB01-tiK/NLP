@@ -355,7 +355,7 @@ def train_neural(name):
         model.load_state_dict(torch.load(folder / 'weights.pt', weights_only=True, map_location=device)['state_dict'])
     metadata = {'history': history, 'best_epoch': best_epoch, 'device': str(device), 'length_analysis': length_info,
                 'batch_size': batch_size, 'learning_rate': 2e-5 if tokenizer else .001,
-                'status': 'finetuned' if tokenizer else 'trained', 'seed': SEED}
+                'status': 'finetuned' if tokenizer else 'trained', 'seed': SEED, 'torch_version': str(torch.__version__)}
     if tokenizer:
         metadata['checkpoint'] = checkpoint
         metadata['revision'] = revision

@@ -1,0 +1,142 @@
+{
+  "model": "gru",
+  "dataset_sha256": "47523c9e9e832bc2da729eeb28a2aecdbd99d6bde71783aeef17b90c1fc09308",
+  "training_seconds": 12.405753900005948,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.9908072251365299,
+      "train_f1": 0.5242688108637895,
+      "validation_loss": 1.0293670633104113,
+      "validation_f1": 0.469906739864925
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.7775023098219008,
+      "train_f1": 0.6248307683601801,
+      "validation_loss": 0.93438626103931,
+      "validation_f1": 0.5356874827191215
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.64588939451036,
+      "train_f1": 0.7250389939762881,
+      "validation_loss": 0.855080947611067,
+      "validation_f1": 0.59099625486248
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.5115817056383405,
+      "train_f1": 0.8058908319983528,
+      "validation_loss": 0.9296155525578393,
+      "validation_f1": 0.6046875239166161
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.40100391876129876,
+      "train_f1": 0.8629677032772795,
+      "validation_loss": 0.951030958228641,
+      "validation_f1": 0.5960032044629265
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.3373807708422343,
+      "train_f1": 0.8817207097013586,
+      "validation_loss": 0.9566060709953308,
+      "validation_f1": 0.618876839167935
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.24824019977024622,
+      "train_f1": 0.9194677751525702,
+      "validation_loss": 1.0910201841758358,
+      "validation_f1": 0.6006008074674848
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.19472549268177577,
+      "train_f1": 0.9423491515014396,
+      "validation_loss": 1.1857512974739075,
+      "validation_f1": 0.605870473324095
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.15286822744778225,
+      "train_f1": 0.9653542283765534,
+      "validation_loss": 1.1529652452468873,
+      "validation_f1": 0.6039175877885555
+    }
+  ],
+  "best_epoch": 6,
+  "device": "cpu",
+  "length_analysis": {
+    "train_p50": 26.0,
+    "train_p95": 77.0,
+    "max_length": 80,
+    "truncated": {
+      "train": 0.04428571428571428,
+      "validation": 0.04666666666666667,
+      "test": 0.04666666666666667
+    }
+  },
+  "batch_size": 32,
+  "learning_rate": 0.001,
+  "status": "trained",
+  "seed": 42,
+  "validation": {
+    "accuracy": 0.62,
+    "macro_f1": 0.618876839167935,
+    "precision": 0.6205680230859439,
+    "recall": 0.62,
+    "confusion_matrix": [
+      [
+        107,
+        37,
+        6
+      ],
+      [
+        52,
+        69,
+        29
+      ],
+      [
+        11,
+        36,
+        103
+      ]
+    ],
+    "n": 450,
+    "prediction_seconds": 0.052224199986085296
+  },
+  "test": {
+    "accuracy": 0.6066666666666667,
+    "macro_f1": 0.6082513823824125,
+    "precision": 0.6127351950881362,
+    "recall": 0.6066666666666667,
+    "confusion_matrix": [
+      [
+        101,
+        39,
+        10
+      ],
+      [
+        52,
+        74,
+        24
+      ],
+      [
+        12,
+        40,
+        98
+      ]
+    ],
+    "n": 450,
+    "prediction_seconds": 0.048138000012841076
+  },
+  "size_mb": 2.528397560119629,
+  "artifacts": {
+    "models/exam/gru/weights.pt": "5fbb8e46d7044663af222adbfbee3f08d4d3ef5ddcff8a65d67bf9a155c29990"
+  },
+  "torch_version": "2.14.1+cpu",
+  "training_environment": "Global Python 3.10 with project sklearn; saved weights verified separately in project venv"
+}
