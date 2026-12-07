@@ -14,7 +14,7 @@ SOURCES = {
     'rureviews': {'url': 'https://github.com/sismetanin/rureviews', 'license': 'Apache-2.0',
                   'languages': ['ru'], 'limits': 'Clothing reviews; labels derived from ratings.'},
     'uci': {'url': 'https://archive.ics.uci.edu/dataset/331/sentiment+labelled+sentences', 'license': 'CC-BY-4.0',
-            'languages': ['en'], 'limits': '3000 sentences; binary labels, no neutral class. Kotzias et al., 2015.'},
+            'languages': ['en'], 'limits': 'Amazon/Yelp only (2000 sentences); IMDB excluded. Binary labels, no neutral class. Kotzias et al., 2015.'},
     'kazsandra': {'url': 'https://github.com/IS2AI/KazSAnDRA', 'license': 'CC-BY-4.0',
                   'languages': ['kk'], 'limits': 'Rating-derived labels, code switching, undersampled training. Yeshpanov & Varol, 2024.'},
     'goemotions': {'url': 'https://github.com/google-research/google-research/tree/master/goemotions', 'license': 'Apache-2.0',
@@ -58,7 +58,8 @@ def prepare(directory, ru_limit=18000):
     raw = download('https://archive.ics.uci.edu/static/public/331/sentiment+labelled+sentences.zip', directory / 'uci.zip', provenance)
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         for name in z.namelist():
-            if name.endswith('_labelled.txt') and '__MACOSX' not in name:
+            # IMDB is forbidden in the final exam, including the UCI subset.
+            if name.endswith('_labelled.txt') and '__MACOSX' not in name and 'imdb' not in name.lower():
                 for line in z.read(name).decode('utf-8-sig').split('\n'):
                     if not line.strip():
                         continue

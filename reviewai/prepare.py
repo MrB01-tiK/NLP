@@ -246,7 +246,7 @@ def supervise(name, settings):
 
 def ensure_models(retry=False):
     settings = Settings()
-    if os.getenv('RIA_AUTO_PREPARE', 'true').lower() != 'true':
+    if os.getenv('RIA_AUTO_PREPARE', 'false').lower() != 'true':
         return
     with preparation_lock(settings.model_dir):
         prepare_all(settings, retry)
@@ -311,4 +311,6 @@ if __name__ == '__main__':
         if args.stage:
             stage(args.stage, Settings())
         else:
-            ensure_models(args.retry)
+            settings = Settings()
+            with preparation_lock(settings.model_dir):
+                prepare_all(settings, args.retry)

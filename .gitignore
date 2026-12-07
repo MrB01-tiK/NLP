@@ -8,3 +8,5 @@ checkpoints/
 uploads/
 data/
 *.tar.gz
+.ipynb_checkpoints/
+.cache/
