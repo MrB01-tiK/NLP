@@ -20,6 +20,7 @@ from .analytics import summarize
 from .config import ROOT, Settings
 from .db import Database, dumps
 from .nlp import Analyzer
+from .adapters import BY_KEY
 from .sources import SOURCE_INFO, identify, parse_import, text_hash
 from .worker import Worker
 
@@ -81,6 +82,9 @@ def create_app(settings=None, start_worker=True):
             logger.error('Model load failed; check artifact integrity and installed versions')
             raise
         db.expire_youtube()
+        interrupted = db.fail_interrupted()
+        if interrupted:
+            logger.warning('Marked %s interrupted job(s) as failed after restart', interrupted)
         worker = Worker(settings, db, app.state.analyzer)
         task = asyncio.create_task(worker.run()) if start_worker else None
         app.state.worker = worker
@@ -190,8 +194,10 @@ def create_app(settings=None, start_worker=True):
             for source in detected:
                 if source['mode'] != 'api':
                     raise ValueError(source['reason'])
-            if not settings.youtube_key:
-                raise ValueError('Сбор YouTube пока не настроен владельцем сервера. Можно загрузить файл отзывов.')
+            for source in detected:
+                adapter = BY_KEY[source['source']]
+                if adapter.requires_key and not getattr(settings, adapter.requires_key):
+                    raise ValueError(f'Сбор {adapter.name} пока не настроен владельцем сервера. Можно загрузить файл отзывов.')
             jobs, now = [], time.time()
             with db.connect() as c:
                 c.execute('BEGIN IMMEDIATE')
@@ -201,7 +207,7 @@ def create_app(settings=None, start_worker=True):
                     object_id = row[0] if row else uuid.uuid4().hex
                     if not row:
                         c.execute('INSERT INTO objects(id,source,url,title,kind,created,updated,owner_id) VALUES(?,?,?,?,?,?,?,?)',
-                                  (object_id, source['source'], source['url'], 'YouTube · ' + source['video_id'], 'comment', now, now, request.state.owner_id))
+                                  (object_id, source['source'], source['url'], f"{source['name']} · {source['identifier']}", source['kind'], now, now, request.state.owner_id))
                     jobs.append({'id': db.enqueue(object_id, settings.max_queue, c), 'object_id': object_id})
             return {'jobs': jobs}
         except ValueError as exc:

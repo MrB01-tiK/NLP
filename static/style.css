@@ -452,3 +452,17 @@ footer {
 .table-wrap {
   max-width:100%}
 }
+
+/* Part 3: platform chips, hints, empty state, filter row */
+.source-list button.chip {
+  font:inherit; color:var(--muted); background:transparent; border:1px solid var(--border);
+  border-radius:999px; padding:.3em .8em; cursor:pointer}
+.source-list button.chip:hover, .source-list button.chip:focus-visible {
+  color:var(--text); border-color:var(--accent); outline:none}
+#detect-hint {min-height:1.2em; color:var(--text)}
+#message-retry {margin-left:.5em}
+.empty-state {text-align:center; padding:2rem 1.5rem}
+.filter-row {display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:.75rem 0}
+.filter-row select, .filter-row input[type=search] {
+  background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:.45em .6em; font:inherit}
+.filter-row input[type=search] {flex:1 1 180px; min-width:0}

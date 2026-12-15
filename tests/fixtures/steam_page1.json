@@ -1,0 +1,15 @@
+{
+  "response": {
+    "query_summary": {"num_reviews": 2},
+    "reviews": [
+      {"recommendationid": "1001", "author": {"steamid": "0", "playtime_forever": 120}, "language": "english",
+       "review": "Great game, the campaign is long and fun.", "timestamp_created": 1700000000,
+       "voted_up": true, "votes_up": 12, "votes_funny": 0},
+      {"recommendationid": "1002", "author": {"steamid": "0", "playtime_forever": 5}, "language": "english",
+       "review": "   ", "timestamp_created": 1700000100, "voted_up": false, "votes_up": 0, "votes_funny": 0}
+    ],
+    "cursor": "cursor-page-2",
+    "day_range_used": 0,
+    "total_matching": 3
+  }
+}

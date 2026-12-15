@@ -1,0 +1,8 @@
+{
+  "100": {"id": 100, "type": "story", "title": "Fixture story", "kids": [101, 102], "time": 1700000000},
+  "101": {"id": 101, "type": "comment", "parent": 100, "by": "fixture-user", "kids": [103],
+          "text": "<p>Первый &amp; отзыв <a href=\"https://example.test/x\">ссылка</a></p>", "time": 1700000300},
+  "102": {"id": 102, "type": "comment", "parent": 100, "deleted": true, "kids": [104], "time": 1700000400},
+  "103": {"id": 103, "type": "comment", "parent": 101, "kids": [], "text": "Ответ на первый отзыв", "time": 1700000500},
+  "104": {"id": 104, "type": "comment", "parent": 102, "kids": [], "text": "Ответ на удалённый комментарий", "time": 1700000600}
+}

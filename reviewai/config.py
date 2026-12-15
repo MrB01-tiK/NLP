@@ -16,6 +16,7 @@ class Settings:
     max_queue: int = field(default_factory=lambda: int(os.getenv("RIA_MAX_QUEUE", "50")))
     youtube_budget: int = field(default_factory=lambda: int(os.getenv("RIA_YOUTUBE_DAILY_BUDGET", "8000")))
     threads: int = field(default_factory=lambda: int(os.getenv("RIA_CPU_THREADS", "3")))
+    job_stall_seconds: int = field(default_factory=lambda: int(os.getenv("RIA_JOB_STALL_MINUTES", "10")) * 60)
 
     def __post_init__(self):
         if not 1 <= self.max_texts <= 100000 or not 1 <= self.max_queue <= 1000:
