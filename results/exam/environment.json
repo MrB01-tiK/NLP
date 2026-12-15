@@ -1,0 +1,16 @@
+{
+  "python": "3.10.11",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "packages": {
+    "torch": "2.7.1+cu128",
+    "transformers": "4.57.6",
+    "scikit-learn": "1.7.2",
+    "numpy": "2.2.6",
+    "pandas": "2.3.3",
+    "gensim": "4.4.0",
+    "nltk": "3.10.4",
+    "tokenizers": "0.22.2",
+    "nbformat": "5.11.1",
+    "nbclient": "0.11.0"
+  }
+}

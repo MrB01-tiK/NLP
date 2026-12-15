@@ -1,0 +1,117 @@
+{
+  "models": [
+    {
+      "id": "svm",
+      "name": "TF-IDF + SVM",
+      "training": "trained",
+      "training_note": "Экзаменационный эксперимент на ноутбуке; русский RuReviews, test 450 отзывов.",
+      "test": {
+        "accuracy": 0.7177777777777777,
+        "macro_f1": 0.7172076819567949,
+        "precision": 0.7173371985637317,
+        "recall": 0.7177777777777777,
+        "confusion_matrix": [
+          [
+            102,
+            38,
+            10
+          ],
+          [
+            35,
+            95,
+            20
+          ],
+          [
+            4,
+            20,
+            126
+          ]
+        ],
+        "n": 450,
+        "prediction_seconds": 1.1329083999735303,
+        "labels": [
+          "negative",
+          "neutral",
+          "positive"
+        ],
+        "texts_per_second": 397.2077530809322
+      }
+    },
+    {
+      "id": "gru",
+      "name": "GRU",
+      "training": "trained",
+      "training_note": "Экзаменационный эксперимент на ноутбуке; русский RuReviews, test 450 отзывов.",
+      "test": {
+        "accuracy": 0.6066666666666667,
+        "macro_f1": 0.6082513823824125,
+        "precision": 0.6127351950881362,
+        "recall": 0.6066666666666667,
+        "confusion_matrix": [
+          [
+            101,
+            39,
+            10
+          ],
+          [
+            52,
+            74,
+            24
+          ],
+          [
+            12,
+            40,
+            98
+          ]
+        ],
+        "n": 450,
+        "prediction_seconds": 0.048138000012841076,
+        "labels": [
+          "negative",
+          "neutral",
+          "positive"
+        ],
+        "texts_per_second": 9348.124140594957
+      }
+    },
+    {
+      "id": "transformer",
+      "name": "Multilingual DistilBERT",
+      "training": "finetuned",
+      "training_note": "Экзаменационный эксперимент на ноутбуке; русский RuReviews, test 450 отзывов.",
+      "test": {
+        "accuracy": 0.6933333333333334,
+        "macro_f1": 0.6859751665755341,
+        "precision": 0.6875669419824172,
+        "recall": 0.6933333333333334,
+        "confusion_matrix": [
+          [
+            100,
+            32,
+            18
+          ],
+          [
+            40,
+            79,
+            31
+          ],
+          [
+            5,
+            12,
+            133
+          ]
+        ],
+        "n": 450,
+        "prediction_seconds": 0.9879350000410341,
+        "labels": [
+          "negative",
+          "neutral",
+          "positive"
+        ],
+        "texts_per_second": 455.49555383836906
+      }
+    }
+  ],
+  "selected": null,
+  "note": "Экзаменационное сравнение на общем русском test-наборе (450 отзывов). Эти веса не активированы в сайте: сервис сохраняет прежнюю многоязычную модель. Качество YouTube отдельно не измерено."
+}

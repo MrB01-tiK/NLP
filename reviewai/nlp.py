@@ -80,12 +80,13 @@ def signals(text):
 
 class TransformerPredictor:
     """Одна модель в памяти; короткие пакеты подходят CPU смартфона."""
-    def __init__(self, path, threads=3, local_only=True):
+    def __init__(self, path, threads=3, local_only=True, max_length=128):
         import torch
         from transformers import AutoTokenizer, AutoModelForSequenceClassification
         torch.set_num_threads(threads)
         self.torch = torch
-        self.tokenizer = AutoTokenizer.from_pretrained(path, local_files_only=local_only, trust_remote_code=False)
+        self.max_length = max_length
+        self.tokenizer = AutoTokenizer.from_pretrained(path, local_files_only=local_only, trust_remote_code=False, fix_mistral_regex=False)
         self.model = AutoModelForSequenceClassification.from_pretrained(
             path, local_files_only=local_only, trust_remote_code=False).eval()
         self.classes_ = [self.model.config.id2label[i].lower() for i in range(self.model.config.num_labels)]
@@ -107,7 +108,7 @@ class TransformerPredictor:
                         psutil.Process().memory_info().rss > int(os.getenv('RIA_MEMORY_LIMIT_MB', '4200')) * 1024**2):
                     raise RuntimeError('Анализ остановлен: недостаточно свободной памяти.')
                 inputs = self.tokenizer(texts[offset:offset+2], padding=True, truncation=True,
-                                        max_length=128, return_tensors='pt')
+                                        max_length=self.max_length, return_tensors='pt', return_token_type_ids=False)
                 values.extend(self.model(**inputs).logits.softmax(-1).cpu().tolist())
         return np.asarray(values)
 
@@ -143,7 +144,7 @@ class Analyzer:
             path = (folder / filename).resolve()
             if not path.is_relative_to(folder.resolve()) or sha256_file(path) != checksum:
                 raise ValueError('Model checksum mismatch')
-        model = (TransformerPredictor(str(folder), self.threads) if manifest.get('backend') == 'transformer'
+        model = (TransformerPredictor(str(folder), self.threads, max_length=manifest.get('max_length', 128)) if manifest.get('backend') == 'transformer'
                  else joblib.load(folder / 'sentiment.joblib'))
         if set(model.classes_) != {'positive', 'negative', 'neutral'}:
             raise ValueError('Invalid sentiment labels')

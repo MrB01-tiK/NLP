@@ -30,7 +30,7 @@ Windows, Python3.10.11, RTX4050 6GB обнаружена nvidia-smi. Глоба�
 Следом установить CUDA torch==2.7.1 с https://download.pytorch.org/whl/cu128, обязательно --progress-bar off. Сетевые операции требуют require_escalated, auto-review их разрешает. Git commit тоже требует require_escalated, поскольку .git read-only в sandbox.
 
 ## Обучение/метрики
-Новые экзаменационные модели ещё НЕ обучены; metrics отсутствуют. Не считать готовыми только из-за кода. Две попытки стадии data не начались из-за отсутствующих joblib/pandas в окружении; исходные данные/веса не повреждены.
+Актуально после продолжения: data, SVM, BPE, LDA, GRU завершены. Dataset SHA256 47523c9e9e832bc2da729eeb28a2aecdbd99d6bde71783aeef17b90c1fc09308; 3000 отзывов, средняя длина32.77, 2100/450/450. SVM test accuracy0.71778, macroF1 0.71721. GRU CPU torch2.14.1: 9 эпох, лучшая6, test accuracy0.60667, macroF1 0.60825. LDA5 тем, validation c_v(top10)=0.499006. BPE6000, word OOV7.82%, BPE UNK0.0045%. Все веса сохранены models/exam, результаты results/exam. Transformer ещё не дообучен. HF checkpoint полностью скачан .cache/huggingface. CUDA pip сейчас session30251; исходная .venv пока torch2.14.1+cpu. LLM not_run, ключ отсутствует. Notebook создан, но ещё НЕ исполнен; документы ещё не собраны. 15 полноценных перефразов добавлены results/exam/paraphrases.json; evaluate должен их использовать. Последний пользовательский коммит cf00ff0 включает предыдущие файлы; не откатывать.
 Источники проверены вебом: RuReviews LICENSE Apache-2.0, DistilBERT multilingual model card Apache-2.0, 104 языка, 6 слоёв. Основной эксперимент только RU; многоязычный бонус пока не выполнен.
 
 ## Следующий конкретный шаг

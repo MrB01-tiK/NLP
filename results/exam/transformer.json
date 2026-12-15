@@ -1,0 +1,106 @@
+{
+  "model": "transformer",
+  "dataset_sha256": "47523c9e9e832bc2da729eeb28a2aecdbd99d6bde71783aeef17b90c1fc09308",
+  "training_seconds": 193.7585441999836,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.5671083690793741,
+      "train_f1": 0.7483620553428976,
+      "validation_loss": 0.737781801323096,
+      "validation_f1": 0.6544447646889282
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.39494988363413586,
+      "train_f1": 0.8583879968166936,
+      "validation_loss": 0.7885491860161224,
+      "validation_f1": 0.7007177593780581
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.3283048854174004,
+      "train_f1": 0.8921685755972241,
+      "validation_loss": 1.011054749165972,
+      "validation_f1": 0.707011460531675
+    }
+  ],
+  "best_epoch": 3,
+  "device": "cuda",
+  "length_analysis": {
+    "train_p50": 59.0,
+    "train_p95": 172.04999999999995,
+    "max_length": 176,
+    "truncated": {
+      "train": 0.047142857142857146,
+      "validation": 0.051111111111111114,
+      "test": 0.051111111111111114
+    }
+  },
+  "batch_size": 4,
+  "learning_rate": 2e-05,
+  "status": "finetuned",
+  "seed": 42,
+  "torch_version": "2.7.1+cu128",
+  "checkpoint": "distilbert/distilbert-base-multilingual-cased",
+  "revision": "45c032ab32cc946ad88a166f7cb282f58c753c2e",
+  "validation": {
+    "accuracy": 0.7111111111111111,
+    "macro_f1": 0.707011460531675,
+    "precision": 0.7060198286950081,
+    "recall": 0.7111111111111111,
+    "confusion_matrix": [
+      [
+        113,
+        30,
+        7
+      ],
+      [
+        33,
+        82,
+        35
+      ],
+      [
+        5,
+        20,
+        125
+      ]
+    ],
+    "n": 450,
+    "prediction_seconds": 1.0404910999932326
+  },
+  "test": {
+    "accuracy": 0.6933333333333334,
+    "macro_f1": 0.6859751665755341,
+    "precision": 0.6875669419824172,
+    "recall": 0.6933333333333334,
+    "confusion_matrix": [
+      [
+        100,
+        32,
+        18
+      ],
+      [
+        40,
+        79,
+        31
+      ],
+      [
+        5,
+        12,
+        133
+      ]
+    ],
+    "n": 450,
+    "prediction_seconds": 0.9879350000410341
+  },
+  "size_mb": 519.9792280197144,
+  "artifacts": {
+    "models/exam/transformer/config.json": "72f1a62af5e3e3f44f0946543f073bacb4d814c5dc47d40ef7cd105a67a1e32e",
+    "models/exam/transformer/model.safetensors": "7edc5042c8a9cb8731df72679be071e9845350c7ced30ad1aebe91a4c880aae0",
+    "models/exam/transformer/special_tokens_map.json": "3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6",
+    "models/exam/transformer/tokenizer.json": "100fa8a96831ad93faacf8c635d17f65803f50dfb3f2c019a6ae5d2563967cef",
+    "models/exam/transformer/tokenizer_config.json": "525f6e8d34ebdd9a6b6de867afc5c070169ddec58e5058e93134e18ff2e9ecfa",
+    "models/exam/transformer/vocab.txt": "fe0fda7c425b48c516fc8f160d594c8022a0808447475c1a7c6d6479763f310c"
+  }
+}

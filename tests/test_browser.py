@@ -81,7 +81,7 @@ def test_desktop_mobile_and_user_flows(tmp_path):
             page.set_viewport_size({'width':390, 'height':844})
             page.screenshot(path=str(tmp_path / 'mobile-result.png'), full_page=True, animations='disabled')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-            page.locator('#how summary').click()
+            page.locator('#how > summary').click()
             page.get_by_role('heading', name='Реальное сравнение моделей').wait_for()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert not errors, errors

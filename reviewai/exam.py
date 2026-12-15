@@ -25,6 +25,9 @@ from sklearn.pipeline import Pipeline
 from sklearn.svm import LinearSVC
 
 ROOT = Path(__file__).resolve().parents[1]
+os.environ.setdefault('HF_HOME', str(ROOT / '.cache/huggingface'))
+os.environ.setdefault('HF_HUB_DISABLE_PROGRESS_BARS', '1')
+os.environ.setdefault('MPLCONFIGDIR', str(ROOT / '.cache/matplotlib'))
 DATA = ROOT / 'data/exam'
 OUT = ROOT / 'results/exam'
 MODELS = ROOT / 'models/exam'
@@ -44,6 +47,13 @@ def read(name):
 
 def words(text):
     return re.findall(r'[^\W\d_]+', text.casefold())
+
+
+def script_group(text):
+    cyrillic = len(re.findall('[а-яё]', text.casefold()))
+    latin = len(re.findall('[a-z]', text.casefold()))
+    share = cyrillic / max(1, cyrillic + latin)
+    return 'cyrillic_dominant' if share >= .8 else 'latin_dominant' if share <= .2 else 'mixed_script'
 
 
 def clean(text):
@@ -125,6 +135,8 @@ def prepare_data():
             'mean_words': float(frame.word_count.mean()), 'median_words': float(frame.word_count.median()),
             'vocabulary': len(set(w for t in frame.text for w in words(t))),
             'seed': SEED, 'near_duplicate_threshold': .90,
+            'script_counts': dict(Counter(frame.text.map(script_group))),
+            'language_note': 'language=ru обозначает язык источника, не независимую разметку каждого текста; script_counts — эвристика письма.',
             'limitations': ['Длинные отзывы об одежде; оценки покупателей являются шумной разметкой.',
                            'Выборка только RU: не доказывает качество EN, KK или YouTube.',
                            'Контакты удалены автоматически; имена/адреса в свободном тексте могут сохраниться. Не публиковать корпус.',
@@ -153,6 +165,7 @@ def record_model(name, predictor, training_seconds, metadata):
         frame.to_csv(OUT / f'{name}_{split}_predictions.csv', index=False)
     artifact = MODELS / name
     files = list(artifact.rglob('*')) if artifact.is_dir() else [MODELS / f'{name}.joblib']
+    files = [p for p in files if p.name != 'manifest.json']
     result['size_mb'] = sum(p.stat().st_size for p in files if p.is_file()) / 1024**2
     result['artifacts'] = {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files if p.is_file()}
     save(name, result)
@@ -267,7 +280,7 @@ def train_neural(name):
         lengths = [len(words(t)) for t in train.text]
     else:
         checkpoint = 'distilbert/distilbert-base-multilingual-cased'
-        tokenizer = AutoTokenizer.from_pretrained(checkpoint, revision=TRANSFORMER_REVISION, trust_remote_code=False)
+        tokenizer = AutoTokenizer.from_pretrained(checkpoint, revision=TRANSFORMER_REVISION, trust_remote_code=False, fix_mistral_regex=False)
         lengths = [len(tokenizer.encode(t, truncation=False)) for t in train.text]
         model = AutoModelForSequenceClassification.from_pretrained(checkpoint, revision=TRANSFORMER_REVISION, num_labels=3,
                     id2label=dict(enumerate(LABELS)), label2id={l:i for i,l in enumerate(LABELS)}, trust_remote_code=False)
@@ -370,13 +383,13 @@ def load_predictor(name):
     from .neural_training import RecurrentClassifier
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
     torch.set_num_threads(3)
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    device = torch.device('cuda' if name == 'transformer' and torch.cuda.is_available() else 'cpu')
     folder = MODELS / name
     max_length = read(name)['length_analysis']['max_length']
     tokenizer = None
     if name == 'transformer':
         model = AutoModelForSequenceClassification.from_pretrained(folder).to(device)
-        tokenizer = AutoTokenizer.from_pretrained(folder)
+        tokenizer = AutoTokenizer.from_pretrained(folder, fix_mistral_regex=False)
     else:
         state = torch.load(folder / 'weights.pt', weights_only=True, map_location='cpu')
         vocab = state['vocab']
@@ -454,6 +467,21 @@ def evaluate_all():
     pd.DataFrame(comparison).to_csv(OUT / 'comparison.csv', index=False)
     pd.DataFrame(robustness).to_csv(OUT / 'robustness.csv', index=False)
     save('subset_comparison', subset_results)
+    if len(comparison) == 3:
+        public_models = []
+        for row in comparison:
+            result = read(row['model'])
+            public_models.append({'id':row['model'], 'name':{'svm':'TF-IDF + SVM','gru':'GRU','transformer':'Multilingual DistilBERT'}[row['model']],
+                'training':result.get('status','trained'), 'training_note':'Экзаменационный эксперимент на ноутбуке; русский RuReviews, test 450 отзывов.',
+                'test':{**result['test'], 'labels':LABELS, 'texts_per_second':450/result['test']['prediction_seconds']}})
+        save('public_comparison', {'models':public_models, 'selected':None,
+            'note':'Экзаменационное сравнение на общем русском test-наборе (450 отзывов). Эти веса не активированы в сайте: сервис сохраняет прежнюю многоязычную модель. Качество YouTube отдельно не измерено.'})
+        result = read('transformer')
+        manifest = {'version':'exam-transformer', 'backend':'transformer',
+                    'max_length':result['length_analysis']['max_length'],
+                    'artifacts':{Path(p).name:digest for p,digest in result['artifacts'].items()}}
+        (MODELS/'transformer/manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
+        (MODELS/'active.txt').write_text('transformer',encoding='utf-8')
     return comparison
 
 

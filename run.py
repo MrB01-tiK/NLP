@@ -23,6 +23,7 @@ if __name__ == '__main__':
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8000)
     parser.add_argument('--init', action='store_true', help='Create a private .env with a random admin token; never overwrite')
+    parser.add_argument('--exam', action='store_true', help='Serve the saved exam transformer without training')
     args = parser.parse_args()
     os.chdir(ROOT)
     if args.init:
@@ -35,6 +36,9 @@ if __name__ == '__main__':
         print('Created .env. Read RIA_ADMIN_TOKEN locally; it is not printed or sent anywhere.')
     else:
         load_env()
+        if args.exam:
+            os.environ['RIA_MODEL_DIR'] = str(ROOT / 'models/exam')
+            os.environ['RIA_AUTO_PREPARE'] = 'false'
         for name in ('OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'OPENBLAS_NUM_THREADS'):
             os.environ.setdefault(name, os.getenv('RIA_CPU_THREADS', '3'))
         from reviewai.prepare import ensure_models

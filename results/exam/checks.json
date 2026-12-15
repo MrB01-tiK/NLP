@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-07",
+  "system_tests": {"passed": 42, "skipped": 0},
+  "exam_tests": {"passed": 3, "skipped": 0},
+  "browser_tests": {"passed": 1, "browser": "Microsoft Edge headless"},
+  "notebook": {"fresh_kernel": true, "code_cells": 12, "executed": 12, "errors": 0},
+  "saved_models": "All 450 stored predictions reproduced for SVM, GRU and Transformer; exam server reproduced 12 transformer predictions on CPU.",
+  "docx_pages_word": 8,
+  "pdf_pages": 8,
+  "pptx_slides": 14,
+  "pptx_powerpoint_open": true,
+  "pptx_visual_check": [9, 14],
+  "pptx_out_of_bounds_shapes": 0,
+  "warnings": ["Starlette/httpx deprecation warning", "Jupyter on Windows uses an additional ZMQ selector thread"],
+  "not_verified": ["Original requirements DOCX", "POCO ARM64 deployment", "Live YouTube collection", "LLM API experiment", "Independent review of personal data and paraphrases"]
+}

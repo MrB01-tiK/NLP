@@ -335,6 +335,13 @@ def create_app(settings=None, start_worker=True):
 
     @app.get('/api/models')
     def models():
+        exam_path = ROOT / 'results/exam/public_comparison.json'
+        if exam_path.exists():
+            report = json.loads(exam_path.read_text(encoding='utf-8'))
+            if app.state.analyzer.manifest.get('version') == 'exam-transformer':
+                report['selected'] = 'transformer'
+                report['note'] = 'Сайт демонстрирует дообученный экзаменационный DistilBERT. Метрики ниже — общий русский test из 450 отзывов; YouTube и другие языки отдельно не проверены.'
+            return report
         path = settings.model_dir / 'comparison.json'
         return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {
             'models': [], 'selected': None,
