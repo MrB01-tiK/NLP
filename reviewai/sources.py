@@ -88,6 +88,8 @@ def parse_import(content, filename, limit):
             rows = json.loads(value)
         except json.JSONDecodeError:
             raise ValueError('Некорректный JSON.') from None
+        except RecursionError:
+            raise ValueError('JSON слишком глубоко вложен.') from None
         if isinstance(rows, dict):
             rows = rows.get('reviews')
         if not isinstance(rows, list):
@@ -97,15 +99,16 @@ def parse_import(content, filename, limit):
             dialect = csv.Sniffer().sniff(value[:8192], delimiters=',;\t')
         except csv.Error:
             dialect = csv.excel
-        rows = list(csv.DictReader(io.StringIO(value), dialect=dialect))
+        rows = csv.DictReader(io.StringIO(value), dialect=dialect)
     elif ext == 'txt':
         rows = value.splitlines()
     else:
         raise ValueError('Поддерживаются CSV, JSON и TXT.')
-    if len(rows) > limit:
-        raise ValueError(f'Не более {limit} строк за импорт; разделите файл.')
     result, seen, skipped = [], set(), 0
+    # CSV is read lazily; the loop stops as soon as the limit is exceeded, so the file is never materialized as a list.
     for number, row in enumerate(rows, 1):
+        if number > limit:
+            raise ValueError(f'Не более {limit} строк за импорт; разделите файл.')
         if isinstance(row, str):
             row = {'text': row}
         if not isinstance(row, dict) or not isinstance(row.get('text'), str):
@@ -136,7 +139,7 @@ def parse_import(content, filename, limit):
                        'published': published, 'author': str(row.get('author') or '')[:200], 'parent_id': None})
     if not result:
         raise ValueError('В файле нет непустых текстов.')
-    return result, {'received': len(rows), 'unique': len(result), 'duplicates_or_empty': skipped, 'complete': True, 'scope': 'Импортированный файл'}
+    return result, {'received': number, 'unique': len(result), 'duplicates_or_empty': skipped, 'complete': True, 'scope': 'Импортированный файл'}
 
 
 class YouTube:
