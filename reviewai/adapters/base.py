@@ -46,6 +46,10 @@ class Adapter:
     def canonical(self, identifier):
         raise NotImplementedError
 
+    def title_hint(self, parts):
+        """A human title taken from the URL itself (for example a game slug), or None."""
+        return None
+
     async def collect(self, identifier, ctx, settings):
         """Yield lists of normalized rows: external_id, text, author, rating, likes, published, parent_id."""
         raise NotImplementedError

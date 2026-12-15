@@ -69,11 +69,12 @@ def identify(url):
     adapter = find_adapter(host)
     if adapter is None:
         raise ValueError('Площадка не поддерживается. Используйте CSV, JSON, TXT или ручной ввод.')
-    base = {'source': adapter.key, 'name': adapter.name, 'mode': adapter.mode, 'reason': adapter.reason, 'kind': adapter.kind}
+    base = {'source': adapter.key, 'name': adapter.name, 'mode': adapter.mode, 'reason': adapter.reason, 'kind': adapter.kind,
+            'title_hint': None}
     if adapter.mode != 'api':
         return {**base, 'url': url, 'identifier': None, 'video_id': None}
     identifier = adapter.identify(parts)
-    return {**base, 'url': adapter.canonical(identifier), 'identifier': identifier,
+    return {**base, 'url': adapter.canonical(identifier), 'identifier': identifier, 'title_hint': adapter.title_hint(parts),
             'video_id': identifier if adapter.key == 'youtube' else None}
 
 

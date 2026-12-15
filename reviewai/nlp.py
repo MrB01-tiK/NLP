@@ -121,6 +121,7 @@ class Analyzer:
     def __init__(self, model_dir, threads=3):
         self.model_dir, self.threads = model_dir, threads
         self.models, self.manifest, self.cache = {}, {}, OrderedDict()
+        self.explainer = None
         self.error = None
         self.reload()
 
@@ -149,6 +150,11 @@ class Analyzer:
         if set(model.classes_) != {'positive', 'negative', 'neutral'}:
             raise ValueError('Invalid sentiment labels')
         self.models, self.manifest, self.error = {'sentiment': model}, manifest, None
+        from .explain import Explainer
+        try:
+            self.explainer = None if manifest.get('backend') == 'transformer' else Explainer(model)
+        except ValueError:
+            self.explainer = None  # e.g. a model without TF-IDF features: explanations are reported as unavailable
         self.cache.clear()
 
     def probabilities(self, task, texts):

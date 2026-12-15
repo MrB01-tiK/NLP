@@ -6,6 +6,7 @@ The API returns English reviews by default; other languages need the `languages`
 import asyncio
 import re
 from datetime import datetime, timezone
+from urllib.parse import unquote
 
 from .base import Adapter
 from .http import fetch_json
@@ -35,6 +36,13 @@ class SteamAdapter(Adapter):
 
     def canonical(self, identifier):
         return f'https://store.steampowered.com/app/{identifier}/'
+
+    def title_hint(self, parts):
+        # Steam's review API does not return the game name; the store URL slug is the only name available here.
+        match = re.match(r'^/app/\d+/([^/]+)', parts.path)
+        if not match:
+            return None
+        return ' '.join(unquote(match.group(1)).replace('_', ' ').replace('-', ' ').split())[:120] or None
 
     async def collect(self, identifier, ctx, settings):
         cursor, seen_cursors, seen_ids = '*', set(), set()
