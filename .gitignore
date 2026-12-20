@@ -7,6 +7,10 @@ models/
 checkpoints/
 uploads/
 data/
+data/exam/
+models/exam/
+*.sqlite3
+*.log
 *.tar.gz
 .ipynb_checkpoints/
 .cache/

@@ -8,7 +8,10 @@ import httpx
 
 from .analytics import summarize
 from .db import dumps
-from .sources import SourceError, YouTube, identify
+from .adapters import BY_KEY, ADAPTERS, Collection, SourceError, identify
+from .sources import YouTube
+
+API_SOURCES = {a.key for a in ADAPTERS if a.mode == 'api' and a.key != 'youtube'}
 
 log = logging.getLogger('reviewai')
 
@@ -21,8 +24,9 @@ class Worker:
     def progress(self, job_id, stage, progress):
         if self.stop.is_set():
             raise asyncio.CancelledError()
-        if not self.db.execute('UPDATE jobs SET stage=?,progress=?,lease=? WHERE id=? AND status=\'running\'',
-                               (stage, progress, time.time() + 120, job_id)):
+        now = time.time()
+        if not self.db.execute('UPDATE jobs SET stage=?,progress=?,lease=?,progressed=? WHERE id=? AND status=\'running\'',
+                               (stage, progress, now + 120, now, job_id)):
             raise asyncio.CancelledError()
 
     def save_reviews(self, job, rows):
@@ -53,25 +57,35 @@ class Worker:
             return
         partial_error = None
         collection = json.loads(job['collection'])
-        if obj['source'] == 'youtube':
-            self.progress(job['id'], 'Подключение к YouTube', 5)
-            adapter = YouTube(self.settings.youtube_key, self.db, self.settings.youtube_budget, self.settings.max_texts)
+        if obj['source'] == 'youtube' or obj['source'] in API_SOURCES:
+            limit = self.settings.max_texts
+            if obj['source'] == 'youtube':
+                self.progress(job['id'], 'Подключение к YouTube', 5)
+                adapter = YouTube(self.settings.youtube_key, self.db, self.settings.youtube_budget, limit)
+                stream, info = adapter.collect(identify(obj['url'])['identifier']), adapter.info
+                metadata = lambda: adapter.metadata
+            else:
+                source = BY_KEY[obj['source']]
+                self.progress(job['id'], f'Подключение: {source.name}', 5)
+                ctx = Collection(limit=limit)
+                stream, info = source.collect(identify(obj['url'])['identifier'], ctx, self.settings), ctx.info
+                metadata = lambda: ctx.metadata
             try:
-                async for rows in adapter.collect(identify(obj['url'])['video_id']):
-                    self.progress(job['id'], f"Получение данных: {adapter.info['received']}", 20)
+                async for rows in stream:
+                    self.progress(job['id'], f"Собрано {info['received']} из {limit}", 20)
                     self.save_reviews(job, rows)
             except SourceError as exc:
-                if not adapter.info['received']:
+                if not info['received']:
                     raise
                 partial_error = str(exc)
-            collection = adapter.info
+            collection = info
             if partial_error:
                 collection['error'] = partial_error
             self.db.execute('UPDATE objects SET title=?,metadata=?,updated=? WHERE id=?',
-                            (adapter.metadata.get('title', obj['title']), dumps(adapter.metadata), time.time(), obj['id']))
+                            (metadata().get('title', obj['title']), dumps(metadata()), time.time(), obj['id']))
             # A complete traversal replaces the old snapshot, including deleted comments.
             # Partial traversals retain older records until their TTL, explicitly reported.
-            if collection['complete']:
+            if collection.get('complete'):
                 self.db.execute('DELETE FROM reviews WHERE object_id=? AND (seen_job IS NULL OR seen_job<>?)', (obj['id'], job['id']))
             else:
                 collection['older_records_retained'] = self.db.one('SELECT count(*) n FROM reviews WHERE object_id=? AND seen_job<>?', (obj['id'], job['id']))['n']
@@ -84,7 +98,7 @@ class Worker:
             rows = self.db.all('SELECT id,text,model_version,analysis FROM reviews WHERE object_id=? AND id>? ORDER BY id LIMIT 64', (obj['id'], after))
             if not rows:
                 break
-            self.progress(job['id'], f'Анализ тональности и тем: {processed} / {total}', 35 + int(processed / max(1, total) * 50))
+            self.progress(job['id'], f'Анализируем: {processed} из {total}', 35 + int(processed / max(1, total) * 50))
             pending = [r for r in rows if not r['analysis'] or r['model_version'] != self.analyzer.version]
             if pending:
                 outputs = await asyncio.to_thread(self.analyzer.analyze, [r['text'] for r in pending], obj['kind'])
@@ -103,7 +117,7 @@ class Worker:
         now = time.time()
         with self.db.connect() as c:
             changed = c.execute("UPDATE jobs SET status=?,stage=?,progress=100,finished=?,lease=NULL,error=?,collection=? WHERE id=? AND status='running'",
-                      ('partial' if partial_error else 'completed', 'Завершено с ограничениями' if partial_error else 'Анализ завершён',
+                      ('partial' if partial_error else 'completed', 'Готово с ограничениями' if partial_error else 'Готово',
                        now, partial_error, dumps(collection), job['id'])).rowcount
             if not changed:
                 return  # Отмена во время подсчёта статистики не должна превращаться в completed.
@@ -137,11 +151,14 @@ class Worker:
                 log.warning('Telegram notification unavailable')
 
     async def run(self):
-        cleanup_at = 0
+        cleanup_at, stall_check_at = 0, 0
         while not self.stop.is_set():
             job = None
             try:
                 self.db.execute("INSERT OR REPLACE INTO runtime VALUES('heartbeat',?)", (str(time.time()),))
+                if time.time() >= stall_check_at:
+                    self.db.fail_stalled(self.settings.job_stall_seconds)
+                    stall_check_at = time.time() + 30
                 if time.time() >= cleanup_at:
                     self.db.expire_youtube()
                     self.analyzer.cache.clear()

@@ -19,9 +19,16 @@ from pydantic import BaseModel, Field
 from .analytics import summarize
 from .config import ROOT, Settings
 from .db import Database, dumps
+from .explain import verdict
 from .nlp import Analyzer
+from .ratelimit import SlidingWindow
+from .adapters import BY_KEY
 from .sources import SOURCE_INFO, identify, parse_import, text_hash
 from .worker import Worker
+
+
+class ExplainBody(BaseModel):
+    text: str = Field(max_length=1000)
 
 
 class Links(BaseModel):
@@ -81,6 +88,9 @@ def create_app(settings=None, start_worker=True):
             logger.error('Model load failed; check artifact integrity and installed versions')
             raise
         db.expire_youtube()
+        interrupted = db.fail_interrupted()
+        if interrupted:
+            logger.warning('Marked %s interrupted job(s) as failed after restart', interrupted)
         worker = Worker(settings, db, app.state.analyzer)
         task = asyncio.create_task(worker.run()) if start_worker else None
         app.state.worker = worker
@@ -102,7 +112,8 @@ def create_app(settings=None, start_worker=True):
     @app.middleware('http')
     async def guard(request, call_next):
         path = request.url.path
-        if path.startswith('/api/'):
+        # /api/explain has its own per-owner and per-IP limit; the generic write bucket would cap it at 12 per minute.
+        if path.startswith('/api/') and path != '/api/explain':
             peer = request.client.host if request.client else 'unknown'
             writing = request.method not in ('GET', 'HEAD')
             key = (peer, 'write' if writing else 'read')
@@ -190,8 +201,10 @@ def create_app(settings=None, start_worker=True):
             for source in detected:
                 if source['mode'] != 'api':
                     raise ValueError(source['reason'])
-            if not settings.youtube_key:
-                raise ValueError('Сбор YouTube пока не настроен владельцем сервера. Можно загрузить файл отзывов.')
+            for source in detected:
+                adapter = BY_KEY[source['source']]
+                if adapter.requires_key and not getattr(settings, adapter.requires_key):
+                    raise ValueError(f'Сбор {adapter.name} пока не настроен владельцем сервера. Можно загрузить файл отзывов.')
             jobs, now = [], time.time()
             with db.connect() as c:
                 c.execute('BEGIN IMMEDIATE')
@@ -201,7 +214,7 @@ def create_app(settings=None, start_worker=True):
                     object_id = row[0] if row else uuid.uuid4().hex
                     if not row:
                         c.execute('INSERT INTO objects(id,source,url,title,kind,created,updated,owner_id) VALUES(?,?,?,?,?,?,?,?)',
-                                  (object_id, source['source'], source['url'], 'YouTube · ' + source['video_id'], 'comment', now, now, request.state.owner_id))
+                                  (object_id, source['source'], source['url'], f"{source['name']} · {source['title_hint'] or source['identifier']}", source['kind'], now, now, request.state.owner_id))
                     jobs.append({'id': db.enqueue(object_id, settings.max_queue, c), 'object_id': object_id})
             return {'jobs': jobs}
         except ValueError as exc:
@@ -266,16 +279,60 @@ def create_app(settings=None, start_worker=True):
             (SELECT status FROM jobs j WHERE j.object_id=o.id ORDER BY created DESC LIMIT 1) AS status
             FROM objects o WHERE o.owner_id=? ORDER BY updated DESC LIMIT 200''', (request.state.owner_id,))
 
+    explain_limit = SlidingWindow(limit=20, window_seconds=60)
+    terms_cache = OrderedDict()
+
+    def terms_for(object_id, obj):
+        """Top positive and negative word n-grams of an object; cached per object version and model."""
+        analyzer = app.state.analyzer
+        if analyzer.explainer is None:
+            return None
+        key = (object_id, obj['updated'], analyzer.version)
+        if key not in terms_cache:
+            texts = [r['text'] for r in db.all('SELECT text FROM reviews WHERE object_id=? AND text<>\'\'', (object_id,))]
+            terms_cache[key] = analyzer.explainer.term_scores(texts) if texts else {'positive': [], 'negative': []}
+            while len(terms_cache) > 64:
+                terms_cache.popitem(last=False)
+        return terms_cache[key]
+
+    @app.post('/api/explain')
+    def explain_text(body: ExplainBody, request: Request):
+        text = body.text
+        if not text.strip():
+            raise HTTPException(422, 'Введите текст для проверки.')
+        if not app.state.analyzer.models:
+            raise HTTPException(503, app.state.analyzer.error)
+        client = request.client.host if request.client else 'unknown'
+        if not explain_limit.allow(('owner', request.state.owner_id)) or not explain_limit.allow(('ip', client)):
+            raise HTTPException(429, 'Слишком много запросов. Подождите минуту.')
+        analyzer = app.state.analyzer
+        if analyzer.explainer is None:
+            raise HTTPException(501, 'Объяснение недоступно для текущей модели.')
+        result = analyzer.analyze([text], 'review')[0]
+        probs = analyzer.probabilities('sentiment', [text])[0]
+        predicted = max(probs, key=probs.get)
+        return {'sentiment': result['sentiment'], 'confidence': result['confidence'], 'reason': result['reason'],
+                'probabilities': probs, 'model_version': analyzer.version,
+                **analyzer.explainer.explain(text, predicted)}
+
+    @app.get('/api/objects/{object_id}/terms')
+    def object_terms(object_id: str, request: Request):
+        obj = object_or_404(object_id, request)
+        if app.state.analyzer.explainer is None:
+            raise HTTPException(501, 'Объяснение недоступно для текущей модели.')
+        return terms_for(object_id, obj)
+
     @app.get('/api/objects/{object_id}')
     def detail(object_id: str, request: Request):
         obj = object_or_404(object_id, request)
         obj['metadata'] = json.loads(obj['metadata'])
         obj['statistics'] = summarize(db, object_id)
+        obj['verdict'] = verdict(obj['statistics'], terms_for(object_id, obj))
         return obj
 
     @app.get('/api/objects/{object_id}/reviews')
     def reviews(object_id: str, request: Request, q: str = '', sentiment: str = '', language: str = '',
-                offset: int = 0, limit: int = 50):
+                offset: int = 0, limit: int = 50, explain: int = 0):
         object_or_404(object_id, request)
         if offset < 0 or not 1 <= limit <= 100 or len(q) > 200:
             raise HTTPException(422, 'Некорректные параметры страницы.')
@@ -292,6 +349,15 @@ def create_app(settings=None, start_worker=True):
         rows = db.all('SELECT * FROM reviews WHERE ' + where + ' ORDER BY id LIMIT ? OFFSET ?', params + [limit, offset])
         for row in rows:
             row['analysis'] = json.loads(row['analysis']) if row['analysis'] else None
+        if explain and app.state.analyzer.explainer and rows:
+            if limit > 100:
+                raise HTTPException(422, 'Некорректные параметры страницы.')
+            texts = [row['text'] for row in rows]
+            current = app.state.analyzer.version
+            for row, probs in zip(rows, app.state.analyzer.probabilities('sentiment', texts)):
+                predicted = max(probs, key=probs.get)
+                row['explanation'] = {**app.state.analyzer.explainer.explain(row['text'], predicted),
+                                      'current_model': row['model_version'] == current}
         return {'total': count, 'items': rows, 'offset': offset, 'limit': limit}
 
     @app.delete('/api/objects/{object_id}')

@@ -13,63 +13,9 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
-SOURCE_INFO = {
-    'youtube': {'name': 'YouTube / Shorts', 'mode': 'api', 'reason': 'Официальный YouTube Data API v3; требуется YOUTUBE_API_KEY.'},
-    'kaspi': {'name': 'Kaspi.kz', 'mode': 'import', 'reason': 'Официальный доступ к отзывам по произвольной ссылке не настроен. Загрузите разрешённый экспорт.'},
-    '2gis': {'name': '2GIS', 'mode': 'import', 'reason': 'Нужен договор и разрешённый API доступа к отзывам 2GIS. Доступ не настроен.'},
-    'google_maps': {'name': 'Google Maps', 'mode': 'import', 'reason': 'Places API возвращает ограниченную выборку и имеет особые условия хранения. Адаптер постоянного хранения не подключён.'},
-    'wildberries': {'name': 'Wildberries', 'mode': 'import', 'reason': 'API отзывов требует токен продавца и доступ к его товарам. Сбор произвольных товаров не подключён.'},
-    'ozon': {'name': 'Ozon', 'mode': 'import', 'reason': 'Seller API требует доступ продавца и соответствующие права на отзывы. Доступ не настроен.'},
-    'amazon': {'name': 'Amazon', 'mode': 'import', 'reason': 'Нет настроенного официального доступа к текстам отзывов по произвольному товару. Используйте разрешённый экспорт.'},
-}
-HOSTS = {'youtube': ('youtube.com', 'youtu.be'), 'kaspi': ('kaspi.kz',), '2gis': ('2gis.kz', '2gis.ru', '2gis.com'),
-         'google_maps': ('maps.google.com', 'google.com', 'maps.app.goo.gl', 'goo.gl'),
-         'wildberries': ('wildberries.ru', 'wildberries.kz'), 'ozon': ('ozon.ru', 'ozon.kz'),
-         'amazon': ('amazon.com', 'amazon.co.uk', 'amazon.de', 'amazon.fr', 'amazon.co.jp', 'amazon.ca', 'amazon.in')}
-
-
-class SourceError(Exception):
-    def __init__(self, message, retryable=False):
-        super().__init__(message)
-        self.retryable = retryable
-
-
-def identify(url):
-    if not isinstance(url, str) or len(url) > 2048 or re.search(r'[\s\\\x00-\x1f]', url):
-        raise ValueError('Некорректная ссылка.')
-    try:
-        p = urlsplit(url)
-        host = (p.hostname or '').lower().rstrip('.')
-        port = p.port
-    except ValueError:
-        raise ValueError('Некорректный адрес или порт.') from None
-    if p.scheme not in ('https', 'http') or p.username or p.password or port not in (None, 80, 443):
-        raise ValueError('Разрешены только HTTP(S)-ссылки без пароля и нестандартного порта.')
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        pass
-    else:
-        raise ValueError('Ссылки на IP-адреса запрещены.')
-    if not host or host == 'localhost' or host.endswith(('.local', '.internal')):
-        raise ValueError('Внутренние адреса запрещены.')
-    source = next((s for s, hosts in HOSTS.items() if any(host == h or host.endswith('.' + h) for h in hosts)), None)
-    if not source:
-        raise ValueError('Площадка не поддерживается. Используйте CSV, JSON, TXT или ручной ввод.')
-    canonical = url
-    video_id = None
-    if source == 'youtube':
-        parts = p.path.strip('/').split('/')
-        if host == 'youtu.be':
-            video_id = parts[0]
-        elif parts[0] in ('shorts', 'live', 'embed') and len(parts) == 2:
-            video_id = parts[1]
-        elif p.path == '/watch':
-            video_id = parse_qs(p.query).get('v', [''])[0]
-        if not video_id or not re.fullmatch(r'[\w-]{11}', video_id, flags=re.ASCII):
-            raise ValueError('Нужна ссылка на конкретное видео YouTube, Shorts или завершённую трансляцию.')
-        canonical = 'https://www.youtube.com/watch?v=' + video_id
-    return {'source': source, 'url': canonical, 'video_id': video_id, **SOURCE_INFO[source]}
+# Platform registry lives in reviewai.adapters; these names stay importable from here for existing callers.
+from .adapters import SOURCE_INFO, identify  # noqa: F401
+from .adapters.base import SourceError  # noqa: F401
 
 
 def text_hash(text):
@@ -88,6 +34,8 @@ def parse_import(content, filename, limit):
             rows = json.loads(value)
         except json.JSONDecodeError:
             raise ValueError('Некорректный JSON.') from None
+        except RecursionError:
+            raise ValueError('JSON слишком глубоко вложен.') from None
         if isinstance(rows, dict):
             rows = rows.get('reviews')
         if not isinstance(rows, list):
@@ -97,15 +45,16 @@ def parse_import(content, filename, limit):
             dialect = csv.Sniffer().sniff(value[:8192], delimiters=',;\t')
         except csv.Error:
             dialect = csv.excel
-        rows = list(csv.DictReader(io.StringIO(value), dialect=dialect))
+        rows = csv.DictReader(io.StringIO(value), dialect=dialect)
     elif ext == 'txt':
         rows = value.splitlines()
     else:
         raise ValueError('Поддерживаются CSV, JSON и TXT.')
-    if len(rows) > limit:
-        raise ValueError(f'Не более {limit} строк за импорт; разделите файл.')
     result, seen, skipped = [], set(), 0
+    # CSV is read lazily; the loop stops as soon as the limit is exceeded, so the file is never materialized as a list.
     for number, row in enumerate(rows, 1):
+        if number > limit:
+            raise ValueError(f'Не более {limit} строк за импорт; разделите файл.')
         if isinstance(row, str):
             row = {'text': row}
         if not isinstance(row, dict) or not isinstance(row.get('text'), str):
@@ -136,7 +85,7 @@ def parse_import(content, filename, limit):
                        'published': published, 'author': str(row.get('author') or '')[:200], 'parent_id': None})
     if not result:
         raise ValueError('В файле нет непустых текстов.')
-    return result, {'received': len(rows), 'unique': len(result), 'duplicates_or_empty': skipped, 'complete': True, 'scope': 'Импортированный файл'}
+    return result, {'received': number, 'unique': len(result), 'duplicates_or_empty': skipped, 'complete': True, 'scope': 'Импортированный файл'}
 
 
 class YouTube:

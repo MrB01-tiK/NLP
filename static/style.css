@@ -452,3 +452,53 @@ footer {
 .table-wrap {
   max-width:100%}
 }
+
+/* Part 3: platform chips, hints, empty state, filter row */
+.source-list button.chip {
+  font:inherit; color:var(--muted); background:transparent; border:1px solid var(--border);
+  border-radius:999px; padding:.3em .8em; cursor:pointer}
+.source-list button.chip:hover, .source-list button.chip:focus-visible {
+  color:var(--text); border-color:var(--accent); outline:none}
+#detect-hint {min-height:1.2em; color:var(--text)}
+#message-retry {margin-left:.5em}
+.empty-state {text-align:center; padding:2rem 1.5rem}
+.filter-row {display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:.75rem 0}
+.filter-row select, .filter-row input[type=search] {
+  background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:.45em .6em; font:inherit}
+.filter-row input[type=search] {flex:1 1 180px; min-width:0}
+
+/* Result explanations, SVG charts, terms and the explain box */
+.svg-chart {min-height:180px}
+.donut-wrap {display:flex; gap:18px; align-items:center; flex-wrap:wrap}
+.donut {width:160px; height:160px; flex:0 0 auto}
+.donut-value {font-size:22px; font-weight:700; fill:var(--text)}
+.donut-label {font-size:11px; fill:var(--muted)}
+.legend {list-style:none; margin:0; padding:0; display:grid; gap:8px; font-size:13px; color:var(--muted)}
+.legend .swatch, .bar-row .bar {display:inline-block}
+.swatch {display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:8px; vertical-align:middle}
+.bar-row {display:grid; grid-template-columns:110px 1fr 48px; gap:10px; align-items:center; margin:10px 0; font-size:13px}
+.bar {width:100%; height:12px; background:var(--border); border-radius:3px}
+.bar-value {text-align:right; color:var(--text)}
+.bar-label {color:var(--muted)}
+.verdict {font-size:20px; line-height:1.35; color:var(--text); margin:0 0 18px; padding:14px 18px; border-left:3px solid var(--accent); background:var(--panel); border-radius:8px}
+.heading-actions {display:flex; gap:8px; flex-wrap:wrap}
+.pros-cons h4 {margin:.4rem 0}
+.term {display:grid; grid-template-columns:minmax(80px,1fr) 90px auto; gap:10px; align-items:center; width:100%; background:transparent; border:0; border-bottom:1px solid var(--border); color:var(--text); padding:8px 0; font:inherit; text-align:left; cursor:pointer}
+.term:hover, .term:focus-visible {color:var(--accent); outline:none}
+.term-bar {width:100%; height:8px}
+.highlighted {line-height:1.7; white-space:pre-wrap; word-break:break-word}
+.hl {border-radius:4px; padding:0 2px; cursor:help}
+.explain-box textarea {width:100%; min-height:88px; margin:.6rem 0; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:.7rem; font:inherit; resize:vertical}
+.explain-verdict {font-size:18px; margin:.6rem 0 .3rem}
+.confidence {width:100%; height:14px; margin:.2rem 0 .8rem}
+.word {display:inline-block; border-radius:999px; padding:.2em .7em; margin:3px; font-size:13px; border:1px solid var(--border)}
+.word.pos {background:rgba(151,217,168,.18); color:var(--green)}
+.word.neg {background:rgba(237,155,144,.18); color:var(--red)}
+.empty-state h2 {margin-top:0}
+@media(max-width:760px) {
+  .donut-wrap {justify-content:center}
+  .bar-row {grid-template-columns:90px 1fr 40px}
+  .term {grid-template-columns:1fr auto}
+  .term .term-bar {grid-column:1 / -1}
+  .verdict {font-size:17px}
+}

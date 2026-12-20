@@ -80,6 +80,9 @@ class Database:
                 c.commit()
                 c.execute('PRAGMA foreign_keys=ON')
             c.execute('CREATE INDEX IF NOT EXISTS object_owner ON objects(owner_id)')
+            # Last time the worker reported real progress; the lease alone is renewed by the heartbeat even when a job is stuck.
+            if 'progressed' not in {r['name'] for r in c.execute('PRAGMA table_info(jobs)')}:
+                c.execute('ALTER TABLE jobs ADD COLUMN progressed REAL')
             c.execute('PRAGMA user_version=2')
 
     def all(self, sql, args=()):
@@ -110,6 +113,20 @@ class Database:
         con.execute("INSERT INTO jobs(id,object_id,available,created,collection) VALUES(?,?,?,?,?)", (job_id, object_id, now, now, previous[0] if previous else '{}'))
         return job_id
 
+    def fail_interrupted(self, message='Сервер был перезапущен. Запустите анализ снова.'):
+        # At startup nothing is really running: any job left queued or running belongs to a previous process.
+        with self.connect() as c:
+            return c.execute("UPDATE jobs SET status='failed',stage='Ошибка',error=?,finished=?,lease=NULL "
+                             "WHERE status IN ('queued','running')", (message, time.time())).rowcount
+
+    def fail_stalled(self, timeout_seconds):
+        # A running job with no real progress for too long is failed, even if its heartbeat is still alive.
+        now = time.time()
+        message = f'Нет обновлений задачи {timeout_seconds // 60} мин. Попробуйте снова.'
+        with self.connect() as c:
+            return c.execute("UPDATE jobs SET status='failed',stage='Ошибка',error=?,finished=?,lease=NULL "
+                             "WHERE status='running' AND COALESCE(progressed, created) < ?", (message, now, now - timeout_seconds)).rowcount
+
     def claim(self):
         now = time.time()
         with self.connect() as c:
@@ -118,7 +135,7 @@ class Database:
             row = c.execute("SELECT * FROM jobs WHERE status='queued' AND available<=? ORDER BY created LIMIT 1", (now,)).fetchone()
             if not row:
                 return None
-            c.execute("UPDATE jobs SET status='running',attempts=attempts+1,lease=?,error=NULL WHERE id=?", (now + 120, row['id']))
+            c.execute("UPDATE jobs SET status='running',attempts=attempts+1,lease=?,progressed=?,error=NULL WHERE id=?", (now + 120, now, row['id']))
             return dict(c.execute("SELECT * FROM jobs WHERE id=?", (row['id'],)).fetchone())
 
     def schedule(self, limit):
